@@ -151,7 +151,7 @@ try {
 
   // API access: generate a token in the browser, use it without cookies, then revoke it.
   const health = await (await context.request.get(`${baseURL}/api/v1/health`)).json();
-  check(health.version === '0.2.0', '健康检查返回 External Brain v0.2.0');
+  check(health.version === '0.2.1', '健康检查返回 External Brain v0.2.1');
   await page.getByRole('button', { name: '更多' }).click();
   await page.getByRole('menuitem', { name: /API 访问/ }).click();
   await page.locator('.api-view').waitFor();

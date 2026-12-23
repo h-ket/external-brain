@@ -24,7 +24,7 @@ describe('JSON export import', () => {
 
     const payload: Record<string, unknown> = {
       app: 'external-brain',
-      version: '0.2.0',
+      version: '0.2.1',
       exportedAt: '2026-12-23T10:00:00.000Z',
       schemaVersion: 1,
     };

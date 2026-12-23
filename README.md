@@ -1,10 +1,10 @@
-# 外置大脑（External Brain）— Core / CLI / Web（v0.2.0）
+# 外置大脑（External Brain）— Core / CLI / Web（v0.2.1）
 
 > 一个安静、可信的个人信息大脑：任何东西随手丢进去，AI 自动整理成卡片；需要时找得回、看得懂、能行动。
 
-本目录包含 v0.1 的产品定义、AI 契约、评测材料、可点击原型，以及已经运行到 **v0.2.0 的 Core / CLI / Web 三部分实现**。
+本目录包含 v0.1 的产品定义、AI 契约、评测材料、可点击原型，以及已经运行到 **v0.2.1 的 Core / CLI / Web 三部分实现**。
 
-## v0.2.0：Core / CLI / Web
+## v0.2.1：Core / CLI / Web
 
 ```text
 packages/core   @external-brain/core   唯一的状态/规则/存储/worker + Core HTTP API（默认 127.0.0.1:4100）
@@ -101,7 +101,7 @@ docker compose --profile https up -d --build  # 额外启动 Caddy，自动 HTTP
 | [docs/04-web-first-usable.md](docs/04-web-first-usable.md) | Web 第一个可使用版本：范围、交互、数据、实施顺序与验收 |
 | [docs/05-v0.1.1.md](docs/05-v0.1.1.md) | Web v0.1.1：个人 API Token、DeepSeek / OpenCode Go 与请求头约定 |
 | [docs/06-v0.1.2.md](docs/06-v0.1.2.md) | Web v0.1.2：网页模型设置、加密 Key、测试连接与配置优先级 |
-| [docs/07-core-cli-web.md](docs/07-core-cli-web.md) | v0.2.0：Core/CLI/Web 边界、运行拓扑、构建与 CLI 命令 |
+| [docs/07-core-cli-web.md](docs/07-core-cli-web.md) | v0.2.1：Core/CLI/Web 边界、运行拓扑、构建与 CLI 命令 |
 | [docs/08-https-deployment.md](docs/08-https-deployment.md) | Docker、Caddy HTTPS 反代、环境配置、备份与恢复演练 |
 | [packages/core/assets/prompts/organize.v0.md](packages/core/assets/prompts/organize.v0.md) | 可直接用于 DeepSeek 的整理提示词 v0 |
 | [packages/core/assets/spec/organize.schema.json](packages/core/assets/spec/organize.schema.json) | 机器可读的 AI 输出 JSON Schema（服务端校验与提示词注入用） |
@@ -133,7 +133,7 @@ docker compose --profile https up -d --build  # 额外启动 Caddy，自动 HTTP
 
 ## 当前状态
 
-- 阶段：v0.2.0 Core / CLI / Web 已实现；49 项单元测试、生产构建、独立 Core 直接调用、CLI 命令闭环以及真实 Edge 端到端通过。默认用本地规则整理器，可在网页“模型设置”或通过环境变量切到 DeepSeek / OpenCode Go。
+- 阶段：v0.2.1 Core / CLI / Web 已实现；49 项单元测试、生产构建、独立 Core 直接调用、CLI 命令闭环以及真实 Edge 端到端通过。默认用本地规则整理器，可在网页“模型设置”或通过环境变量切到 DeepSeek / OpenCode Go。
 - 40 条 seed 的真实 DeepSeek / OpenCode Go 评测尚未在此环境运行（没有 API Key）；不能把本地规则器的通过情况当作模型质量结论。
 - 原型仍保留为视觉/交互参考，记录 v0.1 产品讨论；真实界面以 `packages/web/app/`、`packages/web/components/` 为准。
 - 固定评测基准时间：`2026-12-18T10:00:00+08:00`（星期五，Asia/Shanghai）。

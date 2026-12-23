@@ -1,6 +1,6 @@
-# 07 · Core / CLI / Web 架构（v0.2.0）
+# 07 · Core / CLI / Web 架构（v0.2.1）
 
-对应版本：External Brain v0.2.0
+对应版本：External Brain v0.2.1
 
 这次拆分的目的不是多做一个界面，而是让外置大脑拥有一个**与 Next.js、浏览器无关的独立 Core**。以后无论入口是 Web、CLI、DSH 插件还是移动端，都只通过 Core 的公开 HTTP API 使用同一套状态和规则。
 
