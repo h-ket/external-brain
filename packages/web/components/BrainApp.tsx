@@ -8,12 +8,13 @@ import ApiAccessView from './ApiAccessView';
 import ModelSettingsView from './ModelSettingsView';
 import { api, errorMessage } from '@/lib/client';
 import {
+  DEFAULT_TIMEZONE,
   formatEventWhen,
   formatFullDate,
   monthDayLabel,
   relativeDayLabel,
   todayKey,
-} from '@/lib/time';
+} from '@external-brain/core/time';
 import type {
   AgendaItem,
   CardDetail,
@@ -24,7 +25,7 @@ import type {
   OverviewStrip,
   SearchMatch,
   SearchResult,
-} from '@/lib/types';
+} from '@external-brain/core/types';
 import {
   ArrowUpIcon,
   BackIcon,
@@ -141,7 +142,7 @@ export default function BrainApp() {
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const [nowKey, setNowKey] = useState('');
-  const timezone = me?.timezone || 'Asia/Shanghai';
+  const timezone = me?.timezone || DEFAULT_TIMEZONE;
   const hasGenerating = cards.some((card) => card.state === 'generating' && card.id !== detailId);
   const generatedCardForDock = justCapturedId ? cards.find((card) => card.id === justCapturedId) : undefined;
 
@@ -631,7 +632,7 @@ export default function BrainApp() {
   if (!authed) {
     return (
       <LoginScreen
-        timezone={me?.timezone || 'Asia/Shanghai'}
+        timezone={me?.timezone || DEFAULT_TIMEZONE}
         provider={me?.provider || 'local'}
         showDefaultHint={Boolean(me?.showsDefaultPasscodeHint)}
         onSuccess={handleLoginSuccess}

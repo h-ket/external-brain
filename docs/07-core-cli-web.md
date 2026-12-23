@@ -29,6 +29,7 @@ CLI ─────────────────────────�
 - 负责持久任务队列、worker、模型 provider（DeepSeek / OpenCode Go / 本地）、提示词与 Schema 校验。
 - 负责登录会话、API Token、模型设置加密、CSRF 与同源检查。
 - **不依赖 Next.js、React 或任何浏览器代码**。HTTP 入口是标准 Fetch `Request`/`Response`，由 Node HTTP server 适配。
+- 导出纯类型（`@external-brain/core/types`）和纯时间工具（`@external-brain/core/time`）供 Web 复用，避免两份逐字节副本；Web 仍然不接触数据库或业务实现。
 - 运行：`node packages/core/dist/server-cli.js`，默认 `http://127.0.0.1:4100`。
 
 Core 源码：
@@ -61,6 +62,8 @@ Core 源码：
 - 如果 Web 已在运行但 Core 不在，`open` 可以单独补启动 Core；反过来也可复用已有 Core 只补启动 Web。
 - `DATABASE_PATH`、`SESSION_SECRET`、模型加密配置、所有原始数据只属于 Core。
 - Web 只通过 `CORE_URL` 连接 Core；生产环境把 Core 保持在 loopback 或内网，不要把 Core 端口直接暴露到公网。
+- 项目根的 `.env` / `.env.local` 会被编排脚本加载并传递给 Web，Core 启动时也自行加载（显式进程环境变量优先）；`EB_ENV_DIR` 可指定另一目录（用于隔离测试）。
+- `npm start` / Docker 生产模式下，Core 启动前校验 `BRAIN_PASSCODE_HASH`（或足够长的 `BRAIN_PASSCODE`）、`SESSION_SECRET`（至少 32 字符）与可选的 `MODEL_SETTINGS_SECRET`；缺失、默认口令或过短密钥会清晰报错并退出，不再带着开发默认值监听端口。
 
 当前仍是单用户单实例 SQLite/WAL 设计。拆分没有引入 Postgres、分布式锁或微服务；它先把边界确定，后续替换存储或增加独立 worker 时不需要改 Web/CLI 契约。
 
@@ -92,6 +95,7 @@ npm start
 | `CORE_PORT` | `4100` | `open` 启动的 Core 端口 |
 | `CORE_URL` | `http://127.0.0.1:<CORE_PORT>` | Web 代理访问 Core 的地址 |
 | `CORE_HOST` | `127.0.0.1` | 直接运行 Core 时的监听地址 |
+| `EB_ENV_DIR` | 项目根 | 环境文件目录（默认读取 `.env`、`.env.local`） |
 
 单独运行：
 
@@ -125,9 +129,15 @@ npm run cli -- export --output brain-export.json
 
 Token 管理、模型设置仍然只允许浏览器登录会话，CLI 的 Bearer Token 不能修改设置或生成新 Token。
 
+## 4.1 测试与备份入口
+
+- `npm test`：Vitest（含 Core HTTP、环境校验、冲突决策、worker 锁、备份恢复测试）。
+- `npm run test:e2e:smoke`、`npm run test:e2e:extra` 或 `npm run test:e2e`：真实 Edge 冒烟（需先启动服务；默认 `http://127.0.0.1:3000`，可用 `E2E_BASE_URL` / `E2E_PASSCODE` 覆盖）。
+- `npm run db:backup`：生成并校验一致性快照；`npm run db:restore -- --file <快照> --yes`：停止 Core 后校验并恢复，旧库先保存为回滚副本。
+
 ## 5. 兼容性
 
 - Web 原有 URL `/api/v1/*`、浏览器 Cookie 名 `eb_session`、API Token、导出、PWA 清单保持不变。
 - 现有 `data/brain.db` 由 Core 原样打开并自动迁移到 schema v2；Web 不再直接访问它。
 - 之前的 `DEEPSEEK_*` / `OPENCODE_GO_*` 环境变量与网页模型设置仍然有效。
-- 端到端测试仍可从 Web 入口跑完整流程；新增 `tests/core-http.test.ts` 直接测试无框架 Core 路由。
+- 端到端测试仍可从 Web 入口跑完整流程；`tests/core-http.test.ts` 直接测试无框架 Core 路由，并覆盖安全响应头、CSRF/Origin 与单用户登录限流。

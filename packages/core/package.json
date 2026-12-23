@@ -5,6 +5,20 @@
   "description": "External Brain headless core: domain, SQLite, jobs, model providers and HTTP API",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./time": {
+      "types": "./dist/lib/time.d.ts",
+      "default": "./dist/lib/time.js"
+    },
+    "./types": {
+      "types": "./dist/lib/types.d.ts",
+      "default": "./dist/lib/types.js"
+    }
+  },
   "bin": {
     "external-brain-core": "dist/server-cli.js"
   },

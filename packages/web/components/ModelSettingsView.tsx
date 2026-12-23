@@ -185,7 +185,7 @@ export default function ModelSettingsView({
       <div className="view-head">
         <p className="view-kicker">选择由谁来整理你丢进来的内容</p>
         <p className="view-sub">
-          网页设置会覆盖环境变量。API Key 只保存在服务端，使用服务端密钥（<code>SESSION_SECRET</code> 或可选的 <code>MODEL_SETTINGS_SECRET</code>）派生的密钥加密；完整 Key 不会回显、不会进入导出或浏览器存储。
+          网页设置会覆盖环境变量。API Key 只保存在服务端并加密存储；完整 Key 不会回显，也不会进入导出或浏览器存储。
         </p>
       </div>
 
@@ -196,6 +196,14 @@ export default function ModelSettingsView({
           <span>{data.activeSource === 'settings' ? '来自网页模型设置' : '来自环境变量或自动选择'}</span>
         </div>
       </div>
+
+      <details className="api-help model-advanced">
+        <summary>高级：加密与密钥恢复说明</summary>
+        <div className="api-help-body">
+          <p>网页保存的 API Key 与额外请求头值使用 AES-256-GCM 加密。加密密钥由服务端 <code>SESSION_SECRET</code> 派生；运维可以另设稳定的 <code>MODEL_SETTINGS_SECRET</code> 作为独立加密密钥。</p>
+          <p>如果更换了加密所用的密钥，原 Key 会无法解密；在页面重新填写即可，原始卡片与版本不受影响。备份与恢复时请一并保留对应的服务端密钥。</p>
+        </div>
+      </details>
 
       {error && <div className="inline-error" role="alert">{error}</div>}
 

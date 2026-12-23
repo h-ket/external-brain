@@ -7,8 +7,8 @@ import {
   formatEventWhen,
   isoToDateTimeLocal,
   relativeDayLabel,
-} from '@/lib/time';
-import type { CardDetail, DecisionRecord, FeedCard, FeedEvent, FeedTask, MetadataField } from '@/lib/types';
+} from '@external-brain/core/time';
+import type { CardDetail, DecisionRecord, FeedCard, FeedEvent, FeedTask, MetadataField } from '@external-brain/core/types';
 import { CheckIcon, CloseIcon, EditIcon, RefreshIcon } from './Icons';
 
 interface ReprocessFieldChange {
@@ -472,7 +472,7 @@ export default function CardDetailModal({
 
   const stateKicker =
     detail?.state === 'generating' ? '整理中' :
-    detail?.state === 'failed' ? '待整理' :
+    detail?.state === 'failed' ? '整理失败' :
     detail?.state === 'needs_decision' ? '待决定' :
     detail?.state === 'trashed' ? '回收站' : '卡片详情';
 

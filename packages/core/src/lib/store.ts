@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { getDb, plain, withTransaction } from './db';
 import { newId } from './ids';
-import { currentNow, isValidDateKey, normalizeDateTimeInput } from './time';
+import { DEFAULT_TIMEZONE, currentNow, isValidDateKey, normalizeDateTimeInput } from './time';
 import type {
   AiDecision,
   AiEvent,
@@ -39,7 +39,7 @@ export class DomainError extends Error {
 }
 
 export function appTimezone(): string {
-  return process.env.APP_TIMEZONE || 'Asia/Shanghai';
+  return process.env.APP_TIMEZONE || DEFAULT_TIMEZONE;
 }
 
 export function utcNow(): string {
@@ -1007,6 +1007,14 @@ export function resolveDecision(
       );
       outcome = ignore ? 'dismissed' : 'applied';
 
+      if (decision.type === 'conflict' && value === 'ignore') {
+        // The user explicitly declined the new schedule; remove only the
+        // events created from this card's conflicting revision.
+        db.prepare('UPDATE events SET removed_at = ?, updated_at = ? WHERE card_id = ? AND origin_revision_id = ? AND removed_at IS NULL').run(
+          now, now, cardId, decision.revisionId,
+        );
+      }
+
       if (!ignore) {
         if (decision.type === 'ambiguous_time' && isIsoValue(value)) {
           const openTasks = getTaskRows(db, cardId).filter((task) => !task.doneAt && !task.dueAt);
@@ -1028,10 +1036,6 @@ export function resolveDecision(
             if (!isIsoValue(iso)) throw new DomainError('invalid_option', '这个时间选项无效', 400);
             insertResolvedEvent(db, cardId, decision.revisionId, meta.title, iso, timezone, raw.text, option.label);
           }
-        } else if (decision.type === 'conflict' && value === 'ignore') {
-          db.prepare('UPDATE events SET removed_at = ?, updated_at = ? WHERE card_id = ? AND origin_revision_id = ? AND removed_at IS NULL').run(
-            now, now, cardId, decision.revisionId,
-          );
         }
       }
     } else {
@@ -1057,7 +1061,6 @@ export async function createReprocessCandidate(db: DatabaseSync, cardId: string)
   const {
     organizeWithProvider,
     OrganizerError,
-    SCHEMA_VERSION,
     activeProviderName,
     activeProviderModel,
     openCodeSessionId,
@@ -1081,7 +1084,7 @@ export async function createReprocessCandidate(db: DatabaseSync, cardId: string)
       db.prepare(
         `INSERT INTO metadata_revisions(id, card_id, revision_no, payload_json, schema_version, prompt_version, provider, ai_run_id, applied_at, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)`,
-      ).run(revisionId, cardId, Number(maxRow.max_no) + 1, JSON.stringify(candidate), SCHEMA_VERSION, result.promptVersion, result.provider, runId, now);
+      ).run(revisionId, cardId, Number(maxRow.max_no) + 1, JSON.stringify(candidate), result.schemaVersion, result.promptVersion, result.provider, runId, now);
     });
     const existingTaskKeys = new Set(getTaskRows(db, cardId).map((task) => `${normalizedComparable(task.text)}|${normalizedComparable(task.evidence ?? '')}`));
     const existingEventKeys = new Set(getEventRows(db, cardId).map((event) => `${normalizedComparable(event.title)}|${event.startAt ?? ''}`));
@@ -1110,7 +1113,7 @@ export async function createReprocessCandidate(db: DatabaseSync, cardId: string)
     const orgError = error instanceof OrganizerError ? error : null;
     recordAiRun(db, {
       cardId, provider: providerName, model: activeProviderModel(db),
-      promptVersion: 'reprocess', schemaVersion: '0.1', rawOutput: orgError?.rawOutput ?? null,
+      promptVersion: 'reprocess', schemaVersion: active.schema_version, rawOutput: orgError?.rawOutput ?? null,
       parsedJson: orgError?.parsedJson ?? null, validationOk: false, errorKind: orgError?.kind ?? 'unknown',
       errorMessage: error instanceof Error ? error.message : String(error), latencyMs: Date.now() - started,
     });

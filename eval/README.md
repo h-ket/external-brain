@@ -61,7 +61,7 @@
 
 ## 2. 怎样跑 Phase 0 人工验证（现在就能做）
 
-1. 打开 [prompts/organize.v0.md](../prompts/organize.v0.md)，按说明把 `{{schema_json}}` 替换为 [spec/organize.schema.json](../spec/organize.schema.json) 的全文。
+1. 打开 [packages/core/assets/prompts/organize.v0.md](../packages/core/assets/prompts/organize.v0.md)，按说明把 `{{schema_json}}` 替换为 [packages/core/assets/spec/organize.schema.json](../packages/core/assets/spec/organize.schema.json) 的全文。
 2. 逐条从 `cases.seed.jsonl` 取 `now`、`weekday`（根据 `now` 计算，如 2026-12-18 是星期五）、`timezone`、`input`，生成提示词。**不要**把 `expect`/`notes` 塞进模型输入。
 3. 调 DeepSeek（建议 temperature 0–0.2），保存返回的 JSON 原文与解析结果。建议保存在 `eval/runs/<run-id>/`（未来实现时自动做）。
 4. 用第 3 节的评分口径逐条判分；记录未通过条目和期望/实际差异。
@@ -90,7 +90,7 @@
 
 ## 4. 接入自动化评测（实现阶段）
 
-MVP 计划中的命令建议：
+当前仓库尚未实现自动评分器和 `npm run eval` / `eval:dry`；以下仅是后续自动化建议，不是当前可用脚本：
 
 - `npm run eval -- --provider fake`：不联网，用固定预测/规则自测评分器本身。
 - `npm run eval -- --provider deepseek --out eval/runs/<timestamp>.json`：读取 JSONL → 构造提示词 → 调 DeepSeek → Ajv 校验 → 评分 → 保存预测和报告。

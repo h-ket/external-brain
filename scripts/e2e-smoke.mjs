@@ -2,7 +2,7 @@ import { chromium } from 'playwright-core';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 
-const baseURL = process.env.E2E_BASE_URL || 'http://127.0.0.1:3100';
+const baseURL = process.env.E2E_BASE_URL || 'http://127.0.0.1:3000';
 const passcode = process.env.E2E_PASSCODE || 'external-brain';
 const productionMode = process.env.E2E_PRODUCTION === '1';
 const edgePath = process.env.EDGE_PATH || 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';

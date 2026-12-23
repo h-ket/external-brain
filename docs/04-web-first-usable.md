@@ -1,6 +1,8 @@
 # 04 · Web 第一个可使用版本（EB-Web 0.1）
 
-文档修订：v0.2 · 对应产品线：Web v0.1.x（首版 v0.1.0；当前 Core/CLI/Web v0.2.0） · 状态：已按本文实现，按第 7 节持续验收
+文档修订：v0.2 · 对应产品线：Web v0.1.x（首版 v0.1.0；当前 Core/CLI/Web v0.2.0） · 状态：首版方案已实现并进入后续版本
+
+> 当前实现说明：首版闭环已落地；v0.2.0 已拆分为 Core / CLI / Web，实际技术栈为 Next.js 16 + React 19 + TypeScript + 原生 `node:sqlite`（无 Drizzle / `better-sqlite3`），实际接口以 `packages/core/src/http/routes.ts` 为准。本文保留首版产品与交互决策；命令、部署和接口摘要请以 [README](../README.md) 与 [07 Core/CLI/Web 说明](07-core-cli-web.md) 为准。
 
 这份文档把 [产品定义](01-product-brief.md)、[AI 契约](02-ai-contract.md)、[MVP 方案](03-mvp-plan.md)和前面的讨论收敛成**第一个真的可以每天使用的 Web 版本**。它不是再加一轮功能，而是明确三件事：
 
@@ -221,29 +223,29 @@ AI 给的字段与用户改过的字段有安静但可辨的标注：用户改�
 - 搜索查询 `raw_items.content_text` + 有效元数据 + 未删除行动项；用参数化 SQL 和转义通配符。首版不依赖 FTS5 分词，记录数足够小；命中片段由服务端返回字段、起止位置与原文片段，前端只做转义后高亮。
 - 软删除 `trashed_at` 过滤所有正常接口；永久删除才级联清除 raw/card/revision/overlay/tasks/events/decisions；保留必要的非内容审计或一并删除，文档必须说明。
 
-**主要接口（`/api/v1`，均鉴权，除登录/健康检查）**
+**主要接口（`/api/v1`，除登录/健康检查外均鉴权；完整路由见 Core `src/http/routes.ts`）**
 
-- `POST /raw-items`：校验并保存原文、创建 card/job，立即返回 201。
+- `POST /capture`（或 `/raw-items`）：校验并保存原文、创建 card/job，立即返回 201。
 - `GET /cards?cursor=&limit=`、`GET /cards/:id`：信息流投影与完整详情（含原文、有效元数据、证据、待决定）。
-- `PATCH /cards/:id`：保存描述字段覆盖（带版本号避免并发覆盖）；`POST /cards/:id/tasks`、`PATCH/DELETE /tasks/:id`、日程同理处理行动项。
+- `PATCH /cards/:id`：保存描述字段覆盖与用户行动项（带版本号避免并发覆盖）；`PATCH /tasks/:id` 勾选/恢复；`PATCH /decisions/:id` 解决/忽略待决定。
 - `POST /cards/:id/reprocess`：生成候选并返回差异摘要；`POST /cards/:id/revisions/:revId/apply` 才使其生效；`POST /cards/:id/revisions/:revId/restore` 恢复旧版。
-- `POST /cards/:id/decisions/:decisionId/resolve` / `dismiss`。
 - `DELETE /cards/:id` 入回收站；`POST /cards/:id/restore`；`DELETE /cards/:id/purge` 仅在回收站永久删除。
-- `POST /actions/:id/undo` 或按 `change_log.id` 撤销；所有状态变化使用乐观并发版本。
-- `GET /search?q=&tag=`、`GET /agenda`、`GET /export?format=json`、`GET /health`。
+- `POST /undo`：按 `change_log.id` 撤销受支持的变更。
+- `GET /search?q=&tag=`、`GET /agenda`、`GET /export`、`GET /health`。
+- `GET/PUT /settings/model`、`POST /settings/model/test`、`GET/POST /tokens`、`DELETE /tokens/:id`、`POST /auth/login|logout`、`GET /auth/me` 为后续版本接口；Token 与模型设置只接受浏览器会话。
 
 ---
 
 ## 6. 技术与运行
 
-- **栈**：TypeScript + Next.js（App Router，Node runtime）+ React；SQLite（WAL，`busy_timeout`）+ Drizzle 迁移；`better-sqlite3`。样式沿用原型的 CSS 变量/组件化，不引入重 UI 模板。
-- **进程**：单用户、单实例。首版推荐一个 Node 入口同时启动 Web 与后台元数据 worker（便于同机部署）；若框架集成不顺，可拆为同机 web/worker 两进程共享同一 SQLite，**禁止多实例和多写者竞争**。不要部署到无常驻进程的 Serverless。
+- **栈**：TypeScript + Next.js（App Router，Node runtime）+ React；SQLite（原生 `node:sqlite`，WAL，`busy_timeout`）与内置幂等 schema 初始化；样式为普通 CSS 变量/组件化，不引入重 UI 模板。
+- **进程**：单用户、单实例。v0.2.0 采用同机 Core HTTP 服务（持有 SQLite 与 worker）+ Web 薄代理 + CLI 客户端；**一个数据库只能有一个 Core 写入者/worker**。不要部署到无常驻进程的 Serverless。
 - **队列**：`jobs` 表或等价持久化队列；worker 启动扫描遗留任务，原子领取，带租约/超时回收。AI 超时、429/5xx/网络错误按 03 的规则重试两次；401、余额不足、永久 Schema 错误不盲重试，保留原文并给可重试入口。单次调用不得阻塞 UI。
 - **AI 接入**：DeepSeek Key 只在服务端环境变量；沿用现有提示词与 Schema，必要时在提示词增加“摘要不得复述结构化字段，只补充信息”的约束并重跑 seed 评测。服务端用 Ajv/证据校验/日期规则兜底，不相信模型自述。上传到 DeepSeek 的内容与数据去向要在登录页/更多中可读说明。
 - **安全**：单用户口令只存强哈希（scrypt/Argon2）；会话 Cookie 为 `HttpOnly; Secure; SameSite=Lax`，写请求校验同源/CSRF；登录与捕获限流；请求体上限；React 文本转义、禁止不可信 HTML；CSP 与基础安全响应头；错误不回传堆栈、Key、文件路径。API Token/插件入口先只预留 guard，不做管理界面。
-- **备份**：SQLite 在线备份或 `VACUUM INTO` 定时快照，保留至少 7 份；备份脚本可手动执行；上线前做一次“删库→从备份恢复→原文与任务状态一致”的演练。备份与 `.env` 不打包进仓库。
+- **备份**：`npm run db:backup` 使用 `VACUUM INTO` 生成快照并校验完整性，保留至少 7 份；`npm run db:restore -- --file <快照> --yes` 在停止 Core 后恢复并自动保存回滚副本；可读 JSON 导出可用 `npm run db:import -- --file <导出> --db <空库> --yes` 导入，Token、模型 Key/设置与队列有意不带回。上线前做一次恢复演练；备份与 `.env` 不打包进仓库。
 - **环境变量**：`DATABASE_PATH`、`APP_TIMEZONE`、`BRAIN_PASSCODE_HASH`、`SESSION_SECRET`、`DEEPSEEK_API_KEY`、`DEEPSEEK_MODEL`、`DEEPSEEK_BASE_URL`（可选）；提供 `.env.example`，不提交真实值。
-- **测试**：Vitest 覆盖状态推导、字段锁定/恢复、重新整理不覆盖、待决定解决/撤销、日期时区、搜索转义；Fake AI Provider 覆盖正常/非法 JSON/超时/证据不成立；Playwright 或手测清单覆盖手机宽度走通捕获→待决定→勾选→搜索→删除→恢复；真实评测用 `npm run eval` 跑 40 条 seed，不修改用例来“通过”。AI 可用率/准确率门槛以 01 与 `eval/README.md` 为准，其中**错误自动排程必须为 0**。
+- **测试**：Vitest 覆盖状态推导、字段锁定/恢复、重新整理不覆盖、待决定解决/撤销、冲突忽略、worker 锁释放、配置校验、备份恢复、日期时区、搜索转义与 HTTP/安全边界；Fake AI Provider 覆盖正常/非法 JSON/超时/证据不成立；Playwright 或手测清单覆盖手机宽度走通捕获→待决定→勾选→搜索→删除→恢复。真实 40 条 seed 评测尚未提供自动 `npm run eval`，当前版本需按 [eval/README.md](../eval/README.md) 手工运行；AI 门槛以 01 与 eval 文档为准，其中**错误自动排程必须为 0**。
 
 ---
 

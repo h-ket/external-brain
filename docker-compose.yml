@@ -17,5 +17,23 @@ services:
     volumes:
       - brain-data:/data
 
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["https"]
+    restart: unless-stopped
+    depends_on:
+      - brain
+    environment:
+      BRAIN_DOMAIN: ${BRAIN_DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
 volumes:
   brain-data:
+  caddy-data:
+  caddy-config:

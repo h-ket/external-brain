@@ -3,19 +3,12 @@ import { createHmac, scryptSync, timingSafeEqual } from 'node:crypto';
 export const SESSION_COOKIE = 'eb_session';
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
-type LoginLimit = { failures: number[] };
-type AuthGlobal = typeof globalThis & { __ebLoginLimits?: Map<string, LoginLimit> };
-
 function sessionSecret(): string {
   if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;
   if (process.env.NODE_ENV === 'production') {
     throw new Error('SESSION_SECRET is required in production');
   }
   return 'external-brain-development-session-secret';
-}
-
-export function hasProductionPasscodeConfig(): boolean {
-  return Boolean(process.env.BRAIN_PASSCODE_HASH || process.env.BRAIN_PASSCODE);
 }
 
 /** Creates the hash stored in BRAIN_PASSCODE_HASH. Used by scripts/set-passcode.mjs too. */
@@ -82,30 +75,3 @@ export function verifySessionToken(token: string | undefined | null, nowMs: numb
 }
 
 export const SESSION_MAX_AGE_SECONDS = Math.floor(SESSION_TTL_MS / 1000);
-
-export function checkLoginRateLimit(key: string): { allowed: boolean; retryAfterSeconds?: number } {
-  const globalAuth = globalThis as AuthGlobal;
-  if (!globalAuth.__ebLoginLimits) globalAuth.__ebLoginLimits = new Map();
-  const now = Date.now();
-  const windowMs = 5 * 60 * 1000;
-  const entry = globalAuth.__ebLoginLimits.get(key) ?? { failures: [] };
-  entry.failures = entry.failures.filter((stamp) => now - stamp < windowMs);
-  if (entry.failures.length >= 6) {
-    globalAuth.__ebLoginLimits.set(key, entry);
-    return { allowed: false, retryAfterSeconds: Math.ceil((entry.failures[0] + windowMs - now) / 1000) };
-  }
-  return { allowed: true };
-}
-
-export function recordLoginFailure(key: string): void {
-  const globalAuth = globalThis as AuthGlobal;
-  if (!globalAuth.__ebLoginLimits) globalAuth.__ebLoginLimits = new Map();
-  const entry = globalAuth.__ebLoginLimits.get(key) ?? { failures: [] };
-  entry.failures.push(Date.now());
-  globalAuth.__ebLoginLimits.set(key, entry);
-}
-
-export function clearLoginFailures(key: string): void {
-  const globalAuth = globalThis as AuthGlobal;
-  globalAuth.__ebLoginLimits?.delete(key);
-}

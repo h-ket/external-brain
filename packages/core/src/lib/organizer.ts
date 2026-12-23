@@ -81,7 +81,7 @@ function isIsoWithZone(value: string): boolean {
   return !Number.isNaN(new Date(value).getTime()) && /(?:Z|[+-]\d{2}:\d{2})$/i.test(value);
 }
 
-function sanitizeDecision(decision: AiDecision | null, raw: string): AiDecision | null {
+function sanitizeDecision(decision: AiDecision | null): AiDecision | null {
   if (!decision) return null;
   if (!['ambiguous_time', 'unclear_intent', 'conflict', 'duplicate'].includes(decision.type)) return null;
   const options = decision.options
@@ -167,7 +167,7 @@ export function validatePayload(candidate: unknown, rawText: string): OrganizePa
     key_points: keyPoints,
     tasks,
     events,
-    decision: sanitizeDecision(source.decision, rawText),
+    decision: sanitizeDecision(source.decision),
   };
   if (!payload.title || !payload.summary) {
     throw new OrganizerError('schema', '整理结果缺少标题或摘要', { parsedJson: safeStringify(candidate) });
@@ -285,8 +285,70 @@ function resolveConfigOrThrow(db: DatabaseSync, provider: unknown, draft?: Parti
   }
 }
 
-function redactSecret(text: string, secret: string): string {
-  return secret ? text.replaceAll(secret, '[redacted]') : text;
+function redactSecrets(text: string, secrets: string[]): string {
+  let result = text;
+  for (const secret of [...new Set(secrets.filter(Boolean))].sort((a, b) => b.length - a.length)) {
+    result = result.split(secret).join('[redacted]');
+  }
+  return result;
+}
+
+function configSecrets(config: RemoteRuntimeConfig): string[] {
+  return [config.apiKey, ...Object.values(config.extraHeaders)];
+}
+
+function providerErrorMessage(bodyText: string): string {
+  let message = bodyText.slice(0, 300);
+  try {
+    const parsed = JSON.parse(bodyText) as { error?: { message?: string } | string; message?: string };
+    const parsedError = typeof parsed.error === 'string' ? parsed.error : parsed.error?.message;
+    message = parsedError || parsed.message || message;
+  } catch {
+    // Keep the short raw body; redaction below removes any echoed secrets.
+  }
+  return message;
+}
+
+async function requestRemoteJson(
+  config: RemoteRuntimeConfig,
+  headers: Record<string, string>,
+  payload: Record<string, unknown>,
+  options: { timeoutMs: number; timeoutMessage: string; authHint?: string } = {
+    timeoutMs: config.timeoutMs,
+    timeoutMessage: `${config.label} 请求超时`,
+  },
+): Promise<unknown> {
+  let response: Response;
+  try {
+    response = await fetch(config.endpoint, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(options.timeoutMs),
+    });
+  } catch (error) {
+    const isAbort = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
+    throw new OrganizerError(isAbort ? 'timeout' : 'network', isAbort ? options.timeoutMessage : `无法连接 ${config.label}`);
+  }
+  const bodyText = await response.text();
+  if (!response.ok) {
+    const message = providerErrorMessage(bodyText);
+    const kind = response.status === 429 ? 'rate_limit' : response.status === 401 || response.status === 403 ? 'auth' : 'network';
+    const fatal = response.status === 401 || response.status === 403;
+    const secrets = configSecrets(config);
+    const hint = fatal && options.authHint ? ` ${options.authHint}` : '';
+    throw new OrganizerError(kind, `${config.label} 返回 ${response.status}：${redactSecrets(message, secrets)}${hint}`, {
+      rawOutput: redactSecrets(bodyText, secrets),
+      fatal,
+    });
+  }
+  try {
+    return JSON.parse(bodyText);
+  } catch {
+    throw new OrganizerError('invalid_json', `${config.label} 响应不是合法 JSON`, {
+      rawOutput: redactSecrets(bodyText, configSecrets(config)),
+    });
+  }
 }
 
 async function callRemoteProvider(
@@ -313,43 +375,12 @@ async function callRemoteProvider(
   if (config.temperature !== undefined) body.temperature = config.temperature;
   if (config.useJsonMode) body.response_format = { type: 'json_object' };
 
-  let response: Response;
-  try {
-    response = await fetch(config.endpoint, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(config.timeoutMs),
-    });
-  } catch (error) {
-    const isAbort = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
-    throw new OrganizerError(isAbort ? 'timeout' : 'network', isAbort ? `${config.label} 请求超时` : `无法连接 ${config.label}`);
-  }
-  const bodyText = await response.text();
-  if (!response.ok) {
-    let message = bodyText.slice(0, 300);
-    try {
-      const parsed = JSON.parse(bodyText) as { error?: { message?: string } | string; message?: string };
-      const parsedError = typeof parsed.error === 'string' ? parsed.error : parsed.error?.message;
-      message = parsedError || parsed.message || message;
-    } catch {
-      // Keep the short raw body; it never includes our API key.
-    }
-    const kind = response.status === 429 ? 'rate_limit' : response.status === 401 || response.status === 403 ? 'auth' : 'network';
-    throw new OrganizerError(kind, `${config.label} 返回 ${response.status}：${redactSecret(message, config.apiKey)}`, {
-      rawOutput: redactSecret(bodyText, config.apiKey),
-      fatal: response.status === 401 || response.status === 403,
-    });
-  }
-  let data: unknown;
-  try {
-    data = JSON.parse(bodyText);
-  } catch {
-    throw new OrganizerError('invalid_json', `${config.label} 响应不是合法 JSON`, { rawOutput: bodyText });
-  }
+  const data = await requestRemoteJson(config, headers, body);
   const content = responseText(data);
   if (!content || !content.trim()) {
-    throw new OrganizerError('empty_response', `${config.label} 没有返回内容`, { rawOutput: bodyText });
+    throw new OrganizerError('empty_response', `${config.label} 没有返回内容`, {
+      rawOutput: redactSecrets(JSON.stringify(data), configSecrets(config)),
+    });
   }
   return { rawOutput: content, model: config.model, provider };
 }
@@ -423,46 +454,21 @@ export async function testProviderConnection(
   const started = Date.now();
   const config = resolveConfigOrThrow(db, draft.provider, draft);
   const headers = buildRemoteHeaders(config);
-  let response: Response;
-  try {
-    response = await fetch(config.endpoint, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        model: config.model,
-        messages: [{ role: 'user', content: 'Reply with OK.' }],
-        max_tokens: 16,
-        stream: false,
-      }),
-      signal: AbortSignal.timeout(Math.min(config.timeoutMs, 15000)),
-    });
-  } catch (error) {
-    const isAbort = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
-    throw new OrganizerError(isAbort ? 'timeout' : 'network', isAbort ? `${config.label} 连接超时` : `无法连接 ${config.label}`);
-  }
-  const bodyText = await response.text();
-  if (!response.ok) {
-    let message = bodyText.slice(0, 300);
-    try {
-      const parsed = JSON.parse(bodyText) as { error?: { message?: string } | string; message?: string };
-      const parsedError = typeof parsed.error === 'string' ? parsed.error : parsed.error?.message;
-      message = parsedError || parsed.message || message;
-    } catch {
-      // Keep a short raw body.
-    }
-    const kind = response.status === 429 ? 'rate_limit' : response.status === 401 || response.status === 403 ? 'auth' : 'network';
-    const hint = response.status === 401 || response.status === 403 ? '请检查 API Key 是否正确、是否有该模型权限。' : '';
-    throw new OrganizerError(kind, `${config.label} 返回 ${response.status}：${redactSecret(message, config.apiKey)}${hint ? ` ${hint}` : ''}`, {
-      rawOutput: redactSecret(bodyText, config.apiKey),
-      fatal: response.status === 401 || response.status === 403,
-    });
-  }
-  let data: unknown;
-  try {
-    data = JSON.parse(bodyText);
-  } catch {
-    throw new OrganizerError('invalid_json', `${config.label} 返回了 200，但响应不是 OpenAI 兼容的 JSON`);
-  }
+  const data = await requestRemoteJson(
+    config,
+    headers,
+    {
+      model: config.model,
+      messages: [{ role: 'user', content: 'Reply with OK.' }],
+      max_tokens: 16,
+      stream: false,
+    },
+    {
+      timeoutMs: Math.min(config.timeoutMs, 15000),
+      timeoutMessage: `${config.label} 连接超时`,
+      authHint: '请检查 API Key 是否正确、是否有该模型权限。',
+    },
+  );
   const choices = (data as { choices?: unknown } | null)?.choices;
   if (!Array.isArray(choices)) {
     throw new OrganizerError('invalid_json', `${config.label} 的响应格式不符合 OpenAI 兼容接口（缺少 choices）`);

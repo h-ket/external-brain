@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { attachRequestContext, jsonError } from '../lib/api';
 import { CORE_ROUTES } from './routes';
 import { startWorker } from '../lib/worker';
+import { validateProductionConfig } from '../lib/env';
 
 const MAX_REQUEST_BYTES = 2 * 1024 * 1024;
 
@@ -32,8 +33,23 @@ async function readBody(req: IncomingMessage): Promise<Buffer | undefined> {
   return chunks.length ? Buffer.concat(chunks) : Buffer.alloc(0);
 }
 
-/** Handle a standard Fetch Request using the Core route table. */
-export async function handleCoreRequest(request: Request): Promise<Response> {
+const API_SECURITY_HEADERS: Record<string, string> = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+  'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+};
+
+function applySecurityHeaders(response: Response): Response {
+  for (const [name, value] of Object.entries(API_SECURITY_HEADERS)) {
+    if (!response.headers.has(name)) response.headers.set(name, value);
+  }
+  return response;
+}
+
+async function dispatchCoreRequest(request: Request): Promise<Response> {
   const url = new URL(request.url);
   for (const route of CORE_ROUTES) {
     const match = route.regex.exec(url.pathname);
@@ -56,6 +72,11 @@ export async function handleCoreRequest(request: Request): Promise<Response> {
     return handler(apiRequest, { params: Promise.resolve(params) });
   }
   return jsonError('not_found', '接口不存在', 404);
+}
+
+/** Handle a standard Fetch Request using the Core route table. */
+export async function handleCoreRequest(request: Request): Promise<Response> {
+  return applySecurityHeaders(await dispatchCoreRequest(request));
 }
 
 function sendResponse(res: ServerResponse, response: Response): void {
@@ -102,6 +123,7 @@ export function createCoreHttpServer(): Server {
 }
 
 export function startCoreHttpServer(options: { host?: string; port?: number; startWorker?: boolean } = {}): Promise<Server> {
+  validateProductionConfig();
   const host = options.host || process.env.CORE_HOST || '127.0.0.1';
   const port = options.port ?? Number(process.env.CORE_PORT || process.env.PORT || 4100);
   const server = createCoreHttpServer();

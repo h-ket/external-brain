@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { writeFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 
-const VERSION = '0.2.0';
+const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 const DEFAULT_URL = process.env.BRAIN_URL || 'http://127.0.0.1:4100';
 const HELP = `外置大脑 CLI v${VERSION}
 
@@ -93,7 +94,8 @@ function requireToken(opts) {
 function printJson(data) { process.stdout.write(`${JSON.stringify(data, null, 2)}\n`); }
 
 function printCardLine(card, index) {
-  const state = card.state === 'generating' ? '整理中' : card.state === 'needs_decision' ? '待决定' : card.state === 'failed' ? '失败' : '已整理';
+  const labels = { generating: '整理中', needs_decision: '待决定', failed: '整理失败', trashed: '回收站' };
+  const state = labels[card.state] || '已整理';
   process.stdout.write(`${index ? `${index}. ` : ''}${card.title || '（无标题）'}  [${state}]  ${card.id}\n`);
 }
 
@@ -104,33 +106,28 @@ function formatAgendaSection(title, items) {
   }
 }
 
-async function main() {
-  const { opts, positional } = parseArgs(process.argv.slice(2));
-  if (opts.version) { console.log(VERSION); return; }
-  if (opts.help || positional.length === 0) { console.log(HELP); return; }
-  const [command, ...rest] = positional;
+async function readStdin() {
+  return new Promise((resolveText, reject) => {
+    let value = '';
+    process.stdin.setEncoding('utf8');
+    process.stdin.on('data', (chunk) => { value += chunk; });
+    process.stdin.on('end', () => resolveText(value));
+    process.stdin.on('error', reject);
+  });
+}
 
-  if (command === 'health') {
+const handlers = {
+  async health(opts) {
     const data = await request(opts, 'GET', '/health');
     if (opts.json) return printJson(data);
     console.log(`外置大脑 Core 正常 · 版本 ${data.version} · ${data.time}`);
-    return;
-  }
+  },
 
-  if (command === 'capture') {
+  async capture(opts, rest) {
     requireToken(opts);
     let text;
-    if (opts.stdin || rest[0] === '-') {
-      text = await new Promise((resolveText, reject) => {
-        let value = '';
-        process.stdin.setEncoding('utf8');
-        process.stdin.on('data', (chunk) => { value += chunk; });
-        process.stdin.on('end', () => resolveText(value));
-        process.stdin.on('error', reject);
-      });
-    } else {
-      text = rest.join(' ');
-    }
+    if (opts.stdin || rest[0] === '-') text = await readStdin();
+    else text = rest.join(' ');
     text = text.trim();
     if (!text) throw new CliError('请提供要捕获的文字，或使用 --stdin 从标准输入读取。');
     const data = await request(opts, 'POST', '/capture', { text, source_channel: 'cli' });
@@ -153,20 +150,18 @@ async function main() {
     if (opts.wait) {
       console.log(`整理结果：${finalCard?.title || '（无标题）'} · 状态 ${finalState}`);
     }
-    return;
-  }
+  },
 
-  if (command === 'list') {
+  async list(opts) {
     requireToken(opts);
     const limit = Number.isFinite(opts.limit) ? Math.min(100, Math.max(1, Math.floor(opts.limit))) : 20;
     const data = await request(opts, 'GET', `/cards?limit=${limit}`);
     if (opts.json) return printJson(data);
     if (!data.cards?.length) { console.log('还没有卡片。'); return; }
     data.cards.forEach((card, index) => printCardLine(card, index + 1));
-    return;
-  }
+  },
 
-  if (command === 'search') {
+  async search(opts, rest) {
     requireToken(opts);
     const query = rest.join(' ').trim();
     if (!query) throw new CliError('请提供搜索关键词。');
@@ -181,10 +176,9 @@ async function main() {
       }
     }
     if (data.limited) console.log('（结果有上限，仅显示前面的匹配）');
-    return;
-  }
+  },
 
-  if (command === 'show') {
+  async show(opts, rest) {
     requireToken(opts);
     const cardId = rest[0];
     if (!cardId) throw new CliError('用法：brain show <cardId>');
@@ -199,30 +193,27 @@ async function main() {
     for (const event of card.events || []) console.log(`日程：${event.title}${event.startAt ? `  ${event.startAt}` : ''}`);
     if (card.decision) console.log(`待决定：${card.decision.question}  ${card.decision.id}`);
     console.log(`\n原文：\n${card.rawText || card.raw?.text || ''}`);
-    return;
-  }
+  },
 
-  if (command === 'agenda') {
+  async agenda(opts) {
     requireToken(opts);
     const data = await request(opts, 'GET', '/agenda');
     if (opts.json) return printJson(data);
     formatAgendaSection('已过期', data.overdue || []);
     formatAgendaSection('今天', data.todayItems || []);
     formatAgendaSection('接下来', data.upcoming || []);
-    return;
-  }
+  },
 
-  if (command === 'task') {
+  async task(opts, rest) {
     requireToken(opts);
     const [action, taskId] = rest;
     if (!taskId || !['done', 'reopen'].includes(action)) throw new CliError('用法：brain task done <taskId> 或 brain task reopen <taskId>');
     const data = await request(opts, 'PATCH', `/tasks/${encodeURIComponent(taskId)}`, { done: action === 'done' });
     if (opts.json) return printJson(data);
     console.log(`${action === 'done' ? '已完成' : '已恢复'}：${data.task?.text || taskId}`);
-    return;
-  }
+  },
 
-  if (command === 'export') {
+  async export(opts) {
     requireToken(opts);
     const data = await request(opts, 'GET', '/export');
     if (opts.output) {
@@ -231,9 +222,19 @@ async function main() {
     } else {
       printJson(data);
     }
+  },
+};
+
+async function main() {
+  const { opts, positional } = parseArgs(process.argv.slice(2));
+  if (opts.version) { console.log(VERSION); return; }
+  if (opts.help || positional.length === 0) { console.log(HELP); return; }
+  const [command, ...rest] = positional;
+  const handler = handlers[command];
+  if (typeof handler === 'function') {
+    await handler(opts, rest);
     return;
   }
-
   throw new CliError(`未知命令：${command}\n运行 brain --help 查看用法。`);
 }
 

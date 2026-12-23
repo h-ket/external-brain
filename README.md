@@ -12,7 +12,7 @@ packages/cli    @external-brain/cli    薄命令行客户端，只调用 Core AP
 packages/web    @external-brain/web    Next.js GUI + 薄 /api/v1 代理（默认 127.0.0.1:3000）
 ```
 
-- **Core** 不依赖 Next.js/React。数据、SQLite 迁移、任务队列、模型 provider、Token、设置加密和全部 `/api/v1/*` 都在 Core。
+- **Core** 不依赖 Next.js/React。数据、SQLite 迁移、任务队列、模型 provider、Token、设置加密和全部 `/api/v1/*` 都在 Core；Web 复用的纯类型与时间工具也从 Core 导入，不再维护重复副本。
 - **Web** 只保留界面与代理：浏览器请求 `/api/v1/*`，Web 转发给 `CORE_URL`（默认 `http://127.0.0.1:4100`），原有 URL、Cookie 和 API Token 全部保持兼容。
 - **CLI** 只有 Node 内置模块；`capture`、`list`、`search`、`show`、`agenda`、`task done/reopen`、`export`。
 - 保留全部已有产品能力：单用户口令登录、信息流与编辑、版本/撤销、待决定、安排、搜索、回收站、JSON 导出、个人 API Token、网页模型设置、DeepSeek / OpenCode Go（含自动请求头）。
@@ -74,19 +74,22 @@ npm run build
 npm start
 ```
 
-`npm run build` 先编译 Core 再构建 Web；`npm start` 以生产模式启动同一个 Core + Web 编排（需要已有构建）。生产模式下不会回退到默认口令，必须设置 `BRAIN_PASSCODE_HASH`（或 `BRAIN_PASSCODE`）与 `SESSION_SECRET`。经 HTTPS 域名访问时保持 `EB_SECURE_COOKIE=1`；仅本机 http 验证时可临时设为 `0`。整理时原文会发送到所配置的 DeepSeek / OpenCode Go 服务；使用本地整理器时不会发出外部请求。环境变量见 [.env.example](.env.example)，请求头约定见 [docs/06-v0.1.2.md](docs/06-v0.1.2.md)。
+`npm run build` 先编译 Core 再构建 Web；`npm start` 以生产模式启动同一个 Core + Web 编排（需要已有构建）。编排脚本和 Core 自己都会加载项目根的 `.env` / `.env.local`（进程环境变量优先），并强制 Core 使用 `NODE_ENV=production`。生产模式不会回退到默认口令：缺少口令配置、使用默认口令、`SESSION_SECRET` 不足 32 字符等会直接启动失败并列出原因；`npm run passcode` 要求口令至少 12 个字符，建议使用 `BRAIN_PASSCODE_HASH`。`MODEL_SETTINGS_SECRET` 可选，但推荐设为独立的稳定长密钥。经 HTTPS 域名访问时保持 `EB_SECURE_COOKIE=1`；仅本机 http 验证时可临时设为 `0`。整理时原文会发送到所配置的 DeepSeek / OpenCode Go 服务；使用本地整理器时不会发出外部请求。环境变量见 [.env.example](.env.example)，请求头约定见 [docs/06-v0.1.2.md](docs/06-v0.1.2.md)。
 
 ### 备份、Docker 与测试
 
 ```bash
 npm test                       # 整理器、证据校验、编辑锁定、待决定、撤销、搜索等核心测试
-npm run db:backup              # 对 DATABASE_PATH（默认 data/brain.db）生成一致性快照，保留最近 7 份
+npm run db:backup              # 对 DATABASE_PATH（默认 data/brain.db）生成快照、校验完整性与外键，保留最近 7 份
 docker compose up -d --build   # 容器内使用 /data 持久卷；准备 .env 后再执行
+docker compose --profile https up -d --build  # 额外启动 Caddy，自动 HTTPS 反代；需设置 BRAIN_DOMAIN
 ```
 
-`scripts/e2e-smoke.mjs` 是使用本机 Edge + Playwright 的真实浏览器冒烟脚本（需先启动服务，空库运行）。它覆盖登录、捕获、证据高亮、勾选与撤销、待决定、编辑锁定与重新整理、搜索、回收站、导出、未登录拒绝与 360px/390px/1440px 视口；`scripts/e2e-extra.mjs` 追加验证安排页、编辑弹层新增待办与撤销、永久删除二次确认、退出登录与 PWA 清单。测试截图在 `test-results/e2e/`。生产上线前请自行在 HTTPS 后测一次登录、捕获、备份恢复，并修改默认口令。
+**备份与恢复**：先停止 Core / Web，再执行 `npm run db:restore -- --file data/backups/brain-YYYYMMDD-HHMMSS.db --yes`。脚本会校验备份命名、完整性与必需表，拒绝在 Core 运行时覆盖；已有数据库自动保存到 `data/backups/restore-rollbacks/` 后再替换，并清理旧的 WAL/SHM。JSON 导出用于可读迁移：停止 Core 后运行 `npm run db:import -- --file <export.json> --db <空数据库路径> --yes`，只导入原文、版本、用户覆盖、待办/日程、待决定、运行记录与变更记录；Token、模型 Key/设置和 jobs 有意不随导出迁移，需要重新配置。完整部署和恢复步骤见 [docs/08-https-deployment.md](docs/08-https-deployment.md)。
 
-实现结构：Core（`packages/core/src/lib/` 与 `src/http/`）、CLI（`packages/cli/bin/brain.mjs`）、Web（`packages/web/app/`、`components/`、`app/api/v1/[...path]/route.ts`）。Core 里 SQLite/领域逻辑在 `src/lib/db.ts`、`store.ts`、`worker.ts`、`organizer.ts`、`model-settings.ts`、`tokens.ts`。设计边界与版本记录见 [04](docs/04-web-first-usable.md)、[05](docs/05-v0.1.1.md)、[06](docs/06-v0.1.2.md)、[07](docs/07-core-cli-web.md)。
+`npm run test:e2e:smoke` / `npm run test:e2e:extra` 运行真实浏览器脚本（调用本机 Edge + Playwright，需先启动服务；smoke 用空库）。默认连接 `http://127.0.0.1:3000`，可用 `E2E_BASE_URL` 覆盖。smoke 覆盖登录、捕获、证据高亮、勾选与撤销、待决定、编辑锁定与重新整理、搜索、回收站、导出、未登录拒绝与 360px/390px/1440px 视口；extra 追加验证安排页、编辑弹层新增待办与撤销、永久删除二次确认、退出登录与 PWA 清单。测试截图在 `test-results/e2e/`。生产上线前请在 HTTPS 后实测登录、捕获、备份恢复，并确认不要使用默认口令。
+
+实现结构：Core（`packages/core/src/lib/` 与 `src/http/`）、CLI（`packages/cli/bin/brain.mjs`）、Web（`packages/web/app/`、`components/`、`app/api/v1/[...path]/route.ts`）。Core 里 SQLite/领域逻辑在 `src/lib/db.ts`、`store.ts`、`worker.ts`、`organizer.ts`、`model-settings.ts`、`tokens.ts`。设计边界与版本记录见 [04](docs/04-web-first-usable.md)、[05](docs/05-v0.1.1.md)、[06](docs/06-v0.1.2.md)、[07](docs/07-core-cli-web.md)、[08](docs/08-https-deployment.md)。
 
 ## 目录
 
@@ -99,6 +102,7 @@ docker compose up -d --build   # 容器内使用 /data 持久卷；准备 .env �
 | [docs/05-v0.1.1.md](docs/05-v0.1.1.md) | Web v0.1.1：个人 API Token、DeepSeek / OpenCode Go 与请求头约定 |
 | [docs/06-v0.1.2.md](docs/06-v0.1.2.md) | Web v0.1.2：网页模型设置、加密 Key、测试连接与配置优先级 |
 | [docs/07-core-cli-web.md](docs/07-core-cli-web.md) | v0.2.0：Core/CLI/Web 边界、运行拓扑、构建与 CLI 命令 |
+| [docs/08-https-deployment.md](docs/08-https-deployment.md) | Docker、Caddy HTTPS 反代、环境配置、备份与恢复演练 |
 | [packages/core/assets/prompts/organize.v0.md](packages/core/assets/prompts/organize.v0.md) | 可直接用于 DeepSeek 的整理提示词 v0 |
 | [packages/core/assets/spec/organize.schema.json](packages/core/assets/spec/organize.schema.json) | 机器可读的 AI 输出 JSON Schema（服务端校验与提示词注入用） |
 | [eval/README.md](eval/README.md) | 40 条种子评测集的使用方法与评分口径 |
@@ -129,7 +133,7 @@ docker compose up -d --build   # 容器内使用 /data 持久卷；准备 .env �
 
 ## 当前状态
 
-- 阶段：v0.2.0 Core / CLI / Web 已实现；39 项单元测试、生产构建、独立 Core 直接调用、CLI 命令闭环以及真实 Edge 端到端通过。默认用本地规则整理器，可在网页“模型设置”或通过环境变量切到 DeepSeek / OpenCode Go。
+- 阶段：v0.2.0 Core / CLI / Web 已实现；49 项单元测试、生产构建、独立 Core 直接调用、CLI 命令闭环以及真实 Edge 端到端通过。默认用本地规则整理器，可在网页“模型设置”或通过环境变量切到 DeepSeek / OpenCode Go。
 - 40 条 seed 的真实 DeepSeek / OpenCode Go 评测尚未在此环境运行（没有 API Key）；不能把本地规则器的通过情况当作模型质量结论。
 - 原型仍保留为视觉/交互参考，记录 v0.1 产品讨论；真实界面以 `packages/web/app/`、`packages/web/components/` 为准。
 - 固定评测基准时间：`2026-12-18T10:00:00+08:00`（星期五，Asia/Shanghai）。

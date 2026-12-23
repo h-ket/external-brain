@@ -50,10 +50,14 @@ export async function processNextJob(db: DatabaseSync = getDb()): Promise<boolea
 
   globalWorker.__ebWorkerProcessing = true;
   const cardId = String(job.card_id);
-  const providerName = activeProviderName(db);
-  const model = activeProviderModel(db);
-  const promptVersion = providerName === 'local' ? LOCAL_PROMPT_VERSION : PROMPT_VERSION;
+  let providerName = 'local';
+  let model = 'local-rules-v0';
+  let promptVersion = LOCAL_PROMPT_VERSION;
+  const started = Date.now();
   try {
+    providerName = activeProviderName(db);
+    model = activeProviderModel(db);
+    promptVersion = providerName === 'local' ? LOCAL_PROMPT_VERSION : PROMPT_VERSION;
     let card: Record<string, any>;
     let rawText: string;
     try {
@@ -68,46 +72,45 @@ export async function processNextJob(db: DatabaseSync = getDb()): Promise<boolea
       db.prepare("UPDATE jobs SET status = 'done', locked_at = NULL, updated_at = ? WHERE id = ?").run(utcNow(), job.id);
       return true;
     }
-    const started = Date.now();
-    try {
-      const result = await organizeWithProvider(rawText, currentNow(), appTimezone(), {
-        sessionId: openCodeSessionId(cardId),
-        db,
-      });
-      // If the user moved the card to trash during the network call, finish the
-      // job without resurrecting metadata work on a deleted card.
-      const fresh = db.prepare('SELECT trashed_at FROM cards WHERE id = ?').get(cardId) as { trashed_at: string | null } | undefined;
-      if (!fresh) {
-        db.prepare("UPDATE jobs SET status = 'done', locked_at = NULL, updated_at = ? WHERE id = ?").run(utcNow(), job.id);
-        return true;
-      }
-      if (fresh.trashed_at) {
-        db.prepare("UPDATE jobs SET status = 'done', locked_at = NULL, updated_at = ? WHERE id = ?").run(utcNow(), job.id);
-        return true;
-      }
-      const runId = recordAiRun(db, {
-        cardId,
+    const result = await organizeWithProvider(rawText, currentNow(), appTimezone(), {
+      sessionId: openCodeSessionId(cardId),
+      db,
+    });
+    // If the user moved the card to trash during the network call, finish the
+    // job without resurrecting metadata work on a deleted card.
+    const fresh = db.prepare('SELECT trashed_at FROM cards WHERE id = ?').get(cardId) as { trashed_at: string | null } | undefined;
+    if (!fresh) {
+      db.prepare("UPDATE jobs SET status = 'done', locked_at = NULL, updated_at = ? WHERE id = ?").run(utcNow(), job.id);
+      return true;
+    }
+    if (fresh.trashed_at) {
+      db.prepare("UPDATE jobs SET status = 'done', locked_at = NULL, updated_at = ? WHERE id = ?").run(utcNow(), job.id);
+      return true;
+    }
+    const runId = recordAiRun(db, {
+      cardId,
+      provider: result.provider,
+      model: result.model,
+      promptVersion: result.promptVersion,
+      schemaVersion: result.schemaVersion,
+      rawOutput: result.rawOutput,
+      parsedJson: JSON.stringify(result.payload),
+      validationOk: true,
+      latencyMs: result.latencyMs,
+    });
+    // A concurrent retry/reset could have happened; only apply if this job
+    // is still the running attempt for the card.
+    const freshJob = db.prepare('SELECT status, attempts FROM jobs WHERE id = ?').get(job.id) as Record<string, any> | undefined;
+    if (freshJob?.status === 'running') {
+      applyGeneratedMetadata(db, cardId, result.payload, {
         provider: result.provider,
-        model: result.model,
         promptVersion: result.promptVersion,
         schemaVersion: result.schemaVersion,
-        rawOutput: result.rawOutput,
-        parsedJson: JSON.stringify(result.payload),
-        validationOk: true,
-        latencyMs: result.latencyMs,
+        aiRunId: runId,
       });
-      // A concurrent retry/reset could have happened; only apply if this job
-      // is still the running attempt for the card.
-      const freshJob = db.prepare('SELECT status, attempts FROM jobs WHERE id = ?').get(job.id) as Record<string, any> | undefined;
-      if (freshJob?.status === 'running') {
-        applyGeneratedMetadata(db, cardId, result.payload, {
-          provider: result.provider,
-          promptVersion: result.promptVersion,
-          schemaVersion: result.schemaVersion,
-          aiRunId: runId,
-        });
-      }
-    } catch (error) {
+    }
+  } catch (error) {
+    try {
       const org = error instanceof OrganizerError ? error : null;
       recordAiRun(db, {
         cardId,
@@ -135,6 +138,16 @@ export async function processNextJob(db: DatabaseSync = getDb()): Promise<boolea
         db.prepare("UPDATE jobs SET status = 'queued', last_error = ?, run_after = ?, locked_at = NULL, updated_at = ? WHERE id = ?").run(
           friendlyError(error).slice(0, 300), retryAt, utcNow(), job.id,
         );
+      }
+    } catch (secondaryError) {
+      // Never let a secondary bookkeeping failure swallow the worker lock.
+      console.error('[external-brain worker] failed to record job error:', secondaryError instanceof Error ? secondaryError.message : 'unknown');
+      try {
+        db.prepare("UPDATE jobs SET status = 'failed', last_error = ?, locked_at = NULL, updated_at = ? WHERE id = ?").run(
+          friendlyError(error).slice(0, 300), utcNow(), job.id,
+        );
+      } catch {
+        // Database unavailable; the in-memory lock is still released below.
       }
     }
   } finally {

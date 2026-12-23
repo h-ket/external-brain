@@ -1,6 +1,8 @@
 # 03 · Web MVP 实施方案与任务拆解
 
-版本：v0.1 · 状态：待用户确认后进入实现
+版本：v0.1 · 文档状态：历史实施方案（保留作设计依据）
+
+> 实现现状（2026-12-23）：当前已演进到 **Core / CLI / Web v0.2.0**，实际技术栈为 TypeScript + Next.js App Router + React + 原生 `node:sqlite`（WAL），没有 Tailwind、CSS Modules、Drizzle、`better-sqlite3` 或 `db:migrate`。实际启动、脚本与部署方式以 [README](../README.md) 和 [07 Core/CLI/Web 说明](07-core-cli-web.md) 为准；下文的实现顺序、表结构讨论和任务拆解仅作为历史设计参考。
 
 目标：在最短时间内做出一个**自己每天愿意用**的手机优先 Web/PWA 单用户版本，验证“捕获 → 自动整理 → 待决定 → 今天 → 搜索”的闭环。先不自建模型、不做多用户、不做原生 App。
 

@@ -9,8 +9,7 @@ export async function handleCaptureRequest(request: ApiRequest) {
   const unauthorized = requireApiAuth(request);
   if (unauthorized) return unauthorized;
   try {
-    const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
-    const limit = checkRateLimit(`capture:${ip}`, 180, 60_000);
+    const limit = checkRateLimit('capture:owner', 180, 60_000);
     if (!limit.allowed) {
       const limited = jsonError('rate_limited', '丢得太快了，先歇一分钟再继续。输入内容没有被清空。', 429);
       limited.headers.set('Retry-After', String(limit.retryAfterSeconds));

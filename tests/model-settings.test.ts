@@ -215,7 +215,7 @@ describe('settings-aware organizing and connection tests', () => {
 
   it('redacts an API key echoed by a failing provider', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
-      error: { message: 'Invalid API key: sk-should-not-leak' },
+      error: { message: 'Invalid API key: sk-should-not-leak; header=header-secret-value' },
     }), { status: 401 })));
     try {
       await testProviderConnection(db, {
@@ -223,12 +223,14 @@ describe('settings-aware organizing and connection tests', () => {
         apiKey: 'sk-should-not-leak',
         model: 'deepseek-chat',
         baseUrl: 'https://deepseek.test',
+        extraHeaders: '{"X-Header":"header-secret-value"}',
       });
       throw new Error('expected auth failure');
     } catch (error) {
       expect(error).toBeInstanceOf(OrganizerError);
       expect((error as OrganizerError).kind).toBe('auth');
       expect((error as OrganizerError).message).not.toContain('sk-should-not-leak');
+      expect((error as OrganizerError).message).not.toContain('header-secret-value');
       expect((error as OrganizerError).message).toContain('[redacted]');
     }
   });

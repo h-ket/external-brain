@@ -1,7 +1,7 @@
 'use client';
 
-import { formatEventWhen, relativeDayLabel } from '@/lib/time';
-import type { FeedCard, FeedTask } from '@/lib/types';
+import { formatEventWhen, relativeDayLabel } from '@external-brain/core/time';
+import type { FeedCard, FeedTask } from '@external-brain/core/types';
 import { CheckIcon, ChevronRightIcon } from './Icons';
 
 function normalizeForCompare(value: string): string {

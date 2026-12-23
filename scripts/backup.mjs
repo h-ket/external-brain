@@ -38,6 +38,21 @@ try {
   db.close();
 }
 
+// A backup that cannot be opened is not a backup. Verify before rotating old copies.
+const snapshot = new DatabaseSync(destination, { readOnly: true });
+try {
+  const integrity = snapshot.prepare('PRAGMA integrity_check').all().map((row) => row.integrity_check);
+  const fk = snapshot.prepare('PRAGMA foreign_key_check').all();
+  if (integrity.length !== 1 || integrity[0] !== 'ok' || fk.length > 0) {
+    throw new Error(`备份完整性校验失败（integrity=${integrity.join(',')} foreign_key_violations=${fk.length}）`);
+  }
+} catch (error) {
+  snapshot.close();
+  unlinkSync(destination);
+  throw error;
+}
+snapshot.close();
+
 const keep = Math.max(1, Number(process.env.BACKUP_KEEP || 7));
 const backups = readdirSync(backupDir)
   .filter((name) => /^brain-\d{8}-\d{6}\.db$/.test(name))

@@ -1,9 +1,37 @@
 #!/usr/bin/env node
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
+
+function loadEnvFiles(directory) {
+  const explicitKeys = new Set(Object.keys(process.env));
+  for (const filename of ['.env', '.env.local']) {
+    const file = join(directory, filename);
+    if (!existsSync(file)) continue;
+    for (const rawLine of readFileSync(file, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/)) {
+      let line = rawLine.trim();
+      if (!line || line.startsWith('#')) continue;
+      if (line.startsWith('export ')) line = line.slice(7).trim();
+      const eq = line.indexOf('=');
+      if (eq <= 0) continue;
+      const key = line.slice(0, eq).trim();
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) || explicitKeys.has(key)) continue;
+      let value = line.slice(eq + 1).trim();
+      if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+        const quote = value[0];
+        value = value.slice(1, -1);
+        if (quote === '"') value = value.replace(/\\n/g, '\n').replace(/\\r/g, '\r').replace(/\\t/g, '\t').replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+      } else {
+        value = value.replace(/\s+#.*$/, '').trim();
+      }
+      process.env[key] = value;
+    }
+  }
+}
+
+loadEnvFiles(process.env.EB_ENV_DIR ? resolve(process.env.EB_ENV_DIR) : root);
 const webRoot = join(root, 'packages', 'web');
 const production = process.argv.includes('--production');
 const noBrowser = process.argv.includes('--no-browser') || process.env.EB_OPEN_NO_BROWSER === '1';
@@ -103,12 +131,12 @@ function startChild(label, command, args, cwd, env) {
 async function waitUntil(url, timeoutMs, child) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    if (child && (child.exitCode !== null || child.killed)) return false;
+    if (child && (child.exitCode !== null || child.killed)) return 'exited';
     const status = await probe(url);
-    if (status.ours) return true;
+    if (status.ours) return 'ready';
     await new Promise((resolveWait) => setTimeout(resolveWait, 500));
   }
-  return false;
+  return 'timeout';
 }
 
 let stopping = false;
@@ -150,11 +178,15 @@ if (!coreStatus.ours) {
   console.log('正在启动 Core…');
   const coreChild = startChild('core', process.execPath, [coreEntry], root, {
     ...process.env,
+    NODE_ENV: production ? 'production' : 'development',
     CORE_HOST: '127.0.0.1',
     CORE_PORT: String(corePort),
   });
-  if (!(await waitUntil(coreHealth, 30_000, coreChild))) {
-    console.error('等待 Core 启动超时。请查看上面的日志。');
+  const coreStart = await waitUntil(coreHealth, 30_000, coreChild);
+  if (coreStart !== 'ready') {
+    console.error(coreStart === 'exited'
+      ? 'Core 启动失败，请查看上方的配置检查或错误日志。'
+      : '等待 Core 启动超时。请查看上面的日志。');
     shutdown('SIGTERM');
     process.exit(1);
   }
@@ -167,10 +199,14 @@ if (!webStatus.ours) {
     : [nextBin, 'dev', '-H', webHost, '-p', String(webPort)];
   const webChild = startChild('web', process.execPath, webArgs, webRoot, {
     ...process.env,
+    NODE_ENV: production ? 'production' : 'development',
     CORE_URL: coreUrl,
   });
-  if (!(await waitUntil(webHealth, 120_000, webChild))) {
-    console.error('等待 Web 启动超时。请查看上面的日志。');
+  const webStart = await waitUntil(webHealth, 120_000, webChild);
+  if (webStart !== 'ready') {
+    console.error(webStart === 'exited'
+      ? 'Web 启动失败，请查看上方错误日志。'
+      : '等待 Web 启动超时。请查看上面的日志。');
     shutdown('SIGTERM');
     process.exit(1);
   }

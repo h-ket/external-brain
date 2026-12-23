@@ -233,4 +233,31 @@ describe('capture → metadata → user-owned actions', () => {
     expect(resolved.card.state).toBe('organized');
     expect(getOverview(getDb()).pending).toBeNull();
   });
+
+  it('removing a conflicting new schedule on ignore keeps the original event and undo restores the new one', async () => {
+    const first = await captureAndRun('周五下午3点在三楼会议室开产品评审会，记得带上原型和报价单。');
+    const second = await captureAndRun('周五下午3点在三楼会议室开会讨论预算。');
+    const detail = getCardDetail(getDb(), second);
+    expect(detail.decision?.type).toBe('conflict');
+    expect(detail.events.length).toBeGreaterThan(0);
+    const ignoreIndex = detail.decision!.options.findIndex((option) => option.value === 'ignore');
+    const resolved = resolveDecision(getDb(), detail.decision!.id, { action: 'resolve', optionIndex: ignoreIndex });
+    expect(resolved.outcome).toBe('dismissed');
+    expect(resolved.card.events).toEqual([]);
+    expect(getCardDetail(getDb(), first).events.length).toBeGreaterThan(0);
+    const undone = undoChange(getDb(), resolved.changeId);
+    expect(undone.card.events.length).toBeGreaterThan(0);
+    expect(undone.card.decision?.status).toBe('pending');
+  });
+
+  it('releases the worker lock when provider configuration lookup fails before organizing', async () => {
+    captureRawItem({ text: '这条只验证 worker 配置异常时不会锁死。' });
+    const db = getDb();
+    db.exec('DROP TABLE meta');
+    expect(await processNextJob(db)).toBe(true);
+    expect((globalThis as typeof globalThis & { __ebWorkerProcessing?: boolean }).__ebWorkerProcessing).toBe(false);
+    const job = db.prepare('SELECT status, last_error FROM jobs LIMIT 1').get() as { status: string; last_error: string | null };
+    expect(job.last_error).toContain('meta');
+    expect(['queued', 'failed']).toContain(job.status);
+  });
 });
