@@ -1,0 +1,212 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "external-brain/organize.v0.json",
+  "title": "External Brain organize output v0.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "title",
+    "summary",
+    "soft_label",
+    "tags",
+    "key_points",
+    "tasks",
+    "events",
+    "decision"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "0.1"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "soft_label": {
+      "type": "string",
+      "enum": ["idea", "reference", "task", "event", "mixed", "unknown"]
+    },
+    "tags": {
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 12
+      }
+    },
+    "key_points": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      }
+    },
+    "tasks": {
+      "type": "array",
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text", "due_text", "due_date", "due_at", "evidence", "confidence"],
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "due_text": {
+            "type": ["string", "null"],
+            "maxLength": 40
+          },
+          "due_date": {
+            "type": ["string", "null"],
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "due_at": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "evidence": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        }
+      }
+    },
+    "events": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "start_text",
+          "start_at",
+          "end_text",
+          "end_at",
+          "all_day",
+          "location",
+          "participants",
+          "evidence",
+          "confidence"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "start_text": {
+            "type": ["string", "null"],
+            "maxLength": 60
+          },
+          "start_at": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "end_text": {
+            "type": ["string", "null"],
+            "maxLength": 60
+          },
+          "end_at": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "all_day": {
+            "type": "boolean"
+          },
+          "location": {
+            "type": ["string", "null"],
+            "maxLength": 80
+          },
+          "participants": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 30
+            }
+          },
+          "evidence": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        }
+      }
+    },
+    "decision": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "question", "reason", "options"],
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": ["ambiguous_time", "unclear_intent", "conflict", "duplicate"]
+            },
+            "question": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "options": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 3,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["label", "value"],
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "value": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

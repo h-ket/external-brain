@@ -1,0 +1,19 @@
+{
+  "name": "@external-brain/core",
+  "version": "0.2.0",
+  "private": true,
+  "description": "External Brain headless core: domain, SQLite, jobs, model providers and HTTP API",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "external-brain-core": "dist/server-cli.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server-cli.js"
+  },
+  "dependencies": {
+    "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1"
+  }
+}

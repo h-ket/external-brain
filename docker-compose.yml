@@ -1,0 +1,21 @@
+services:
+  brain:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_PATH: /data/brain.db
+      BACKUP_DIR: /data/backups
+      BACKUP_KEEP: "7"
+      NODE_ENV: production
+      CORE_PORT: "4100"
+      CORE_URL: http://127.0.0.1:4100
+      EB_HOST: 0.0.0.0
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - brain-data:/data
+
+volumes:
+  brain-data:

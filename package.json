@@ -1,0 +1,32 @@
+{
+  "name": "external-brain",
+  "version": "0.2.0",
+  "private": true,
+  "description": "外置大脑 v0.2.0 — Core / CLI / Web 三部分",
+  "workspaces": [
+    "packages/core",
+    "packages/cli",
+    "packages/web"
+  ],
+  "scripts": {
+    "open": "node scripts/open.mjs",
+    "dev": "node scripts/open.mjs --no-browser",
+    "build": "npm run build:core && npm run build:web",
+    "build:core": "tsc -p packages/core/tsconfig.json",
+    "build:web": "npm run build -w @external-brain/web",
+    "start": "node scripts/open.mjs --production --no-browser",
+    "start:core": "node packages/core/dist/server-cli.js",
+    "start:web": "npm run start -w @external-brain/web",
+    "cli": "node packages/cli/bin/brain.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "db:backup": "node scripts/backup.mjs",
+    "passcode": "node scripts/set-passcode.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "playwright-core": "^1.55.0",
+    "typescript": "^5.9.0",
+    "vitest": "^5.1.2"
+  }
+}

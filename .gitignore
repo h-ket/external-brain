@@ -1,0 +1,33 @@
+# dependencies and build outputs
+node_modules/
+packages/*/node_modules/
+.next/
+**/.next/
+packages/*/dist/
+out/
+coverage/
+*.tsbuildinfo
+
+# secrets and machine-local environment
+.env
+.env.*
+!.env.example
+
+# personal/ runtime data (never commit)
+data/
+backups/
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.log
+
+# generated verification artifacts and screenshots
+test-results/
+ui-review/
+eval/runs/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+desktop.ini

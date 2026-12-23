@@ -1,0 +1,1102 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f4f0e8">
+  <title>外置大脑 · 交互原型</title>
+  <style>
+    :root {
+      --paper: #f4f0e8;
+      --paper-soft: #faf7f1;
+      --ink: #24211c;
+      --ink-soft: #4d473f;
+      --muted: #7c7469;
+      --line: rgba(36, 33, 28, 0.105);
+      --accent: #3c6658;
+      --accent-soft: rgba(60, 102, 88, 0.09);
+      --amber: #9a6325;
+      --amber-soft: rgba(154, 99, 37, 0.09);
+      --font-sans: "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+      --font-serif: "Songti SC", "STSong", "Noto Serif SC", "SimSun", Georgia, serif;
+      --radius: 16px;
+      --content: 660px;
+    }
+
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(1100px 520px at 50% -180px, rgba(255, 252, 245, 0.9), rgba(255, 252, 245, 0) 68%),
+        var(--paper);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    button, input, textarea { font: inherit; color: inherit; }
+    button { -webkit-tap-highlight-color: transparent; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 8px; }
+
+    .app {
+      width: 100%;
+      max-width: var(--content);
+      min-height: 100vh;
+      margin: 0 auto;
+      padding: 0 22px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ---------- Top bar ---------- */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 68px;
+      padding: 18px 0 6px;
+    }
+    .topbar-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
+    .title-wrap { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .mark {
+      width: 9px; height: 9px; border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 0 4px rgba(60, 102, 88, 0.085);
+      flex: 0 0 auto;
+    }
+    .brand {
+      font-family: var(--font-serif);
+      font-size: 21px;
+      font-weight: 600;
+      letter-spacing: 0.075em;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+    .page-title {
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+    .icon-btn {
+      width: 40px; height: 40px;
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 0; border-radius: 50%;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      transition: background 160ms ease, color 160ms ease;
+    }
+    .icon-btn:hover { background: rgba(36, 33, 28, 0.06); color: var(--ink); }
+    .icon-btn svg { width: 20px; height: 20px; display: block; }
+
+    /* ---------- Main / views ---------- */
+    main { flex: 1 1 auto; padding: 4px 0 132px; }
+    .view { display: none; animation: viewIn 180ms ease both; }
+    .view.active { display: block; }
+    @keyframes viewIn { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+
+    /* ---------- Conditional strips ---------- */
+    .strips { display: flex; flex-direction: column; gap: 8px; padding: 10px 0 2px; }
+    .strip {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 14px;
+      border: 0;
+      border-radius: 12px;
+      text-align: left;
+      cursor: pointer;
+      font-size: 13.5px;
+      transition: transform 140ms ease, filter 140ms ease;
+    }
+    .strip:hover { filter: brightness(0.975); }
+    .strip:active { transform: scale(0.995); }
+    .strip .strip-icon { width: 16px; height: 16px; flex: 0 0 auto; opacity: 0.8; }
+    .strip .strip-main { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .strip .strip-meta { margin-left: auto; font-size: 12.5px; opacity: 0.74; white-space: nowrap; flex: 0 0 auto; }
+    .strip.today { background: var(--accent-soft); color: #2e5347; }
+    .strip.pending { background: var(--amber-soft); color: #7f511a; }
+
+    /* ---------- Feed ---------- */
+    .day-label {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 24px 0 2px;
+      font-size: 11.5px;
+      letter-spacing: 0.11em;
+      color: var(--muted);
+    }
+    .day-label::after { content: ""; height: 1px; flex: 1; background: var(--line); }
+    .card {
+      padding: 19px 2px 21px;
+      border-bottom: 1px solid var(--line);
+      cursor: pointer;
+      transition: background 160ms ease;
+    }
+    .card:hover .card-title { color: #12352c; }
+    .card.processing { cursor: default; }
+    .card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; }
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      line-height: 1;
+      font-weight: 600;
+      letter-spacing: 0.07em;
+      color: var(--amber);
+    }
+    .status::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+    .status.processing { color: var(--muted); }
+    .status.processing::before { animation: breathe 1.1s ease-in-out infinite; }
+    @keyframes breathe { 0%, 100% { opacity: 0.25; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1.15); } }
+    .card-title {
+      margin: 0 0 6px;
+      font-size: 18.5px;
+      line-height: 1.48;
+      font-weight: 600;
+      letter-spacing: 0.005em;
+      color: var(--ink);
+      overflow-wrap: anywhere;
+      transition: color 160ms ease;
+    }
+    .card-summary {
+      margin: 0;
+      color: var(--ink-soft);
+      font-size: 14.5px;
+      line-height: 1.75;
+      overflow-wrap: anywhere;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .processing .card-summary { color: var(--muted); }
+    .tags { display: flex; flex-wrap: wrap; gap: 4px 13px; margin-top: 10px; font-size: 12.5px; font-weight: 500; color: var(--accent); }
+    .tag::before { content: "#"; opacity: 0.5; margin-right: 1px; }
+    .facets { display: flex; flex-direction: column; gap: 7px; margin-top: 12px; }
+    .facet { display: flex; align-items: flex-start; gap: 8px; font-size: 13.5px; line-height: 1.55; color: #3d3831; }
+    .facet-label {
+      flex: 0 0 auto;
+      margin-top: 1px;
+      padding: 1px 7px;
+      border-radius: 6px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+    .facet-label.task { color: #555b4c; background: rgba(85, 91, 76, 0.085); }
+    .facet-body { min-width: 0; }
+    .facet-time { font-weight: 600; font-variant-numeric: tabular-nums; color: #2e5347; }
+    .facet-sub { color: var(--muted); }
+    .task-line { display: flex; align-items: flex-start; gap: 8px; }
+    .check {
+      appearance: none; -webkit-appearance: none;
+      width: 18px; height: 18px;
+      flex: 0 0 auto;
+      margin: 1px 0 0;
+      padding: 0;
+      border-radius: 50%;
+      border: 1.5px solid #b7ad9f;
+      background: transparent;
+      cursor: pointer;
+      position: relative;
+      transition: background 140ms ease, border-color 140ms ease;
+    }
+    .check:hover { border-color: var(--accent); }
+    .check[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); }
+    .check[aria-pressed="true"]::after {
+      content: ""; position: absolute; left: 5px; top: 2px; width: 4px; height: 8px;
+      border: solid #f8f5ee; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
+    }
+    .task-text { min-width: 0; overflow-wrap: anywhere; }
+    .task-text.done { color: var(--muted); text-decoration: line-through; text-decoration-color: rgba(124, 116, 105, 0.55); }
+    .mock-note { margin: 34px 0 0; text-align: center; color: rgba(124, 116, 105, 0.78); font-size: 11.5px; letter-spacing: 0.04em; }
+
+    /* ---------- Secondary view headings ---------- */
+    .view-head { padding: 14px 0 6px; }
+    .view-kicker { margin: 0 0 6px; color: var(--muted); font-size: 11.5px; letter-spacing: 0.12em; }
+    .view-title { margin: 0; font-family: var(--font-serif); font-size: 27px; font-weight: 600; letter-spacing: 0.03em; line-height: 1.35; }
+    .view-sub { margin: 8px 0 0; color: var(--muted); font-size: 13.5px; line-height: 1.7; }
+
+    /* ---------- Pending decisions ---------- */
+    .decision-card { padding: 22px 0 26px; border-bottom: 1px solid var(--line); }
+    .decision-source { margin: 0; color: var(--ink-soft); font-size: 14px; line-height: 1.7; }
+    .decision-source::before { content: "“"; color: var(--muted); }
+    .decision-source::after { content: "”"; color: var(--muted); }
+    .decision-question { margin: 13px 0 4px; font-size: 17px; font-weight: 600; line-height: 1.5; color: var(--ink); }
+    .decision-reason { margin: 0 0 14px; font-size: 13px; color: var(--muted); line-height: 1.6; }
+    .options { display: flex; flex-direction: column; gap: 8px; }
+    .option-btn {
+      width: 100%;
+      display: flex; align-items: center; gap: 11px;
+      padding: 12px 15px;
+      border-radius: 12px;
+      border: 1px solid rgba(154, 99, 37, 0.22);
+      background: rgba(255, 250, 240, 0.68);
+      color: var(--ink);
+      text-align: left;
+      font-size: 14.5px;
+      line-height: 1.5;
+      cursor: pointer;
+      transition: background 150ms ease, border-color 150ms ease, transform 150ms ease;
+    }
+    .option-btn:hover { background: #fff9ee; border-color: rgba(154, 99, 37, 0.42); }
+    .option-btn:active { transform: scale(0.995); }
+    .option-btn.quiet { border-color: var(--line); background: transparent; color: var(--muted); }
+    .option-btn.quiet:hover { background: rgba(36, 33, 28, 0.035); border-color: rgba(36, 33, 28, 0.18); }
+    .option-num { flex: 0 0 auto; font-family: var(--font-serif); color: var(--amber); font-size: 13px; opacity: 0.8; min-width: 14px; }
+    .option-btn.quiet .option-num { color: var(--muted); }
+
+    /* ---------- Today ---------- */
+    .section-title { margin: 26px 0 2px; font-size: 11.5px; letter-spacing: 0.11em; color: var(--muted); display: flex; align-items: center; gap: 12px; }
+    .section-title::after { content: ""; height: 1px; flex: 1; background: var(--line); }
+    .timeline-row { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 13px; padding: 16px 2px 17px; border-bottom: 1px solid var(--line); cursor: pointer; }
+    .timeline-time { padding-top: 2px; color: var(--accent); font-weight: 600; font-size: 13.5px; font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
+    .timeline-title { margin: 0 0 3px; font-size: 16px; font-weight: 600; line-height: 1.5; color: var(--ink); }
+    .timeline-meta { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+    .timeline-kind { display: inline-block; margin-right: 7px; color: var(--accent); font-size: 11.5px; font-weight: 600; padding: 1px 6px; background: var(--accent-soft); border-radius: 5px; vertical-align: 1px; }
+    .timeline-kind.task { color: #555b4c; background: rgba(85, 91, 76, 0.085); }
+    .timeline-row.upcoming .timeline-time { color: var(--muted); font-weight: 500; }
+    .upcoming-date { color: var(--amber); }
+
+    /* ---------- Empty states ---------- */
+    .empty { padding: 70px 8px 50px; text-align: center; color: var(--muted); }
+    .empty-mark { width: 30px; height: 30px; margin: 0 auto 18px; border-radius: 50%; border: 1px solid rgba(60, 102, 88, 0.35); position: relative; }
+    .empty-mark::after { content: ""; position: absolute; inset: 9px; border-radius: 50%; background: var(--accent); opacity: 0.75; }
+    .empty h2 { margin: 0 0 8px; font-family: var(--font-serif); font-size: 21px; font-weight: 600; color: var(--ink); letter-spacing: 0.03em; }
+    .empty p { margin: 0 auto; max-width: 300px; font-size: 13.5px; line-height: 1.75; }
+    .empty .btn { margin-top: 20px; }
+
+    /* ---------- Search ---------- */
+    .search-field {
+      display: flex; align-items: center; gap: 9px;
+      margin: 18px 0 4px;
+      padding: 0 4px 11px;
+      border-bottom: 1.5px solid rgba(36, 33, 28, 0.24);
+    }
+    .search-field svg { width: 18px; height: 18px; color: var(--muted); flex: 0 0 auto; }
+    .search-field input { width: 100%; border: 0; outline: 0; background: transparent; font-size: 16px; padding: 7px 0; color: var(--ink); }
+    .search-field input::placeholder { color: #a39a8c; }
+    .search-field:focus-within { border-color: var(--accent); }
+    .result-meta { margin: 18px 0 0; color: var(--muted); font-size: 12.5px; letter-spacing: 0.02em; }
+    .search-empty { padding: 52px 8px; text-align: center; color: var(--muted); font-size: 14px; line-height: 1.8; }
+
+    /* ---------- Capture dock ---------- */
+    .capture-wrap { position: sticky; bottom: 0; z-index: 20; margin-top: auto; padding: 12px 0 18px; background: linear-gradient(to top, var(--paper) 62%, rgba(244, 240, 232, 0)); }
+    .capture {
+      display: flex; align-items: flex-end; gap: 8px;
+      padding: 7px 7px 7px 18px;
+      border-radius: 22px;
+      background: rgba(255, 253, 248, 0.94);
+      border: 1px solid rgba(36, 33, 28, 0.12);
+      box-shadow: 0 8px 26px rgba(50, 42, 30, 0.075), 0 1px 0 rgba(255, 255, 255, 0.8) inset;
+      backdrop-filter: blur(12px);
+    }
+    .capture textarea {
+      flex: 1 1 auto;
+      min-width: 0;
+      height: 38px; max-height: 112px;
+      padding: 8px 0 6px;
+      border: 0; outline: 0; resize: none;
+      background: transparent;
+      line-height: 22px;
+      font-size: 15px;
+      color: var(--ink);
+    }
+    .capture textarea::placeholder { color: #9e9588; }
+    .capture-send {
+      flex: 0 0 auto;
+      width: 38px; height: 38px;
+      display: inline-flex; align-items: center; justify-content: center;
+      border: 0; border-radius: 50%;
+      background: var(--ink);
+      color: #f9f5ec;
+      cursor: pointer;
+      transition: transform 150ms ease, opacity 150ms ease, background 150ms ease;
+    }
+    .capture-send:hover { background: #38332b; }
+    .capture-send:active { transform: scale(0.94); }
+    .capture-send:disabled { opacity: 0.35; cursor: default; }
+    .capture-send svg { width: 17px; height: 17px; }
+
+    /* ---------- Detail sheet ---------- */
+    .sheet-overlay {
+      position: fixed; inset: 0; z-index: 60;
+      display: flex; align-items: flex-end; justify-content: center;
+      background: rgba(25, 22, 18, 0.36);
+      backdrop-filter: blur(3px);
+      animation: fadeIn 160ms ease both;
+    }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    .sheet {
+      width: 100%; max-width: 620px; max-height: 88vh; overflow-y: auto;
+      padding: 10px 24px 26px;
+      background: #fbf8f1;
+      border-radius: 24px 24px 0 0;
+      box-shadow: 0 -12px 44px rgba(25, 22, 18, 0.18);
+      animation: sheetUp 200ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    }
+    @keyframes sheetUp { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+    .sheet-grab { width: 36px; height: 4px; border-radius: 99px; background: rgba(36, 33, 28, 0.16); margin: 0 auto 10px; }
+    .sheet-head { display: flex; align-items: center; justify-content: space-between; min-height: 40px; }
+    .sheet-kicker { color: var(--muted); font-size: 11.5px; letter-spacing: 0.1em; }
+    .sheet-title { margin: 6px 0 7px; font-size: 23px; line-height: 1.45; font-weight: 600; font-family: var(--font-serif); letter-spacing: 0.02em; }
+    .sheet-summary { margin: 0; color: var(--ink-soft); font-size: 15px; line-height: 1.8; }
+    .sheet .tags { margin-top: 11px; }
+    .sheet-decision { margin-top: 20px; padding: 16px 16px 15px; border-radius: 15px; background: rgba(154, 99, 37, 0.07); border: 1px solid rgba(154, 99, 37, 0.13); }
+    .sheet-decision .decision-question { margin-top: 0; font-size: 16px; }
+    .sheet-decision .decision-reason { margin-bottom: 12px; }
+    .sheet .facets { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); gap: 10px; }
+    .sheet-section-label { margin: 22px 0 10px; color: var(--muted); font-size: 11.5px; letter-spacing: 0.11em; }
+    .key-points { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 7px; }
+    .key-points li { position: relative; padding-left: 14px; font-size: 14px; line-height: 1.7; color: var(--ink-soft); }
+    .key-points li::before { content: ""; position: absolute; left: 1px; top: 0.72em; width: 4px; height: 4px; border-radius: 50%; background: rgba(60, 102, 88, 0.6); }
+    .raw-block { margin-top: 20px; padding: 15px 16px 14px; border-radius: 14px; background: rgba(36, 33, 28, 0.045); }
+    .raw-label { color: var(--muted); font-size: 11.5px; letter-spacing: 0.1em; margin-bottom: 6px; }
+    .raw-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: #39342d; font-size: 14px; line-height: 1.8; }
+    .raw-meta { margin-top: 10px; color: var(--muted); font-size: 12px; line-height: 1.65; }
+    .raw-basis { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(36, 33, 28, 0.07); color: var(--muted); font-size: 12.5px; line-height: 1.65; }
+    .sheet-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 20px; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-height: 40px; padding: 8px 16px;
+      border-radius: 11px; border: 1px solid rgba(36, 33, 28, 0.15);
+      background: transparent; color: var(--ink-soft);
+      font-size: 13.5px; cursor: pointer;
+      transition: background 150ms ease, border-color 150ms ease;
+    }
+    .btn:hover { background: rgba(36, 33, 28, 0.045); border-color: rgba(36, 33, 28, 0.24); }
+    .btn.danger { border-color: transparent; color: #9a5144; padding-left: 8px; padding-right: 8px; }
+    .btn.danger:hover { background: rgba(154, 81, 68, 0.065); border-color: transparent; }
+    .link-btn { border: 0; background: transparent; padding: 8px 2px; min-height: 40px; color: var(--muted); font-size: 12.5px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(124, 116, 105, 0.4); }
+    .link-btn:hover { color: var(--ink); }
+
+    /* ---------- Toast ---------- */
+    .toast {
+      position: fixed; left: 50%; bottom: 94px; z-index: 80;
+      transform: translate(-50%, 8px);
+      max-width: min(88vw, 480px);
+      display: flex; align-items: center; gap: 12px;
+      padding: 10px 12px 10px 16px;
+      border-radius: 999px;
+      background: rgba(36, 33, 28, 0.94);
+      color: #f7f2e8;
+      font-size: 13px; line-height: 1.45;
+      box-shadow: 0 10px 26px rgba(25, 22, 18, 0.2);
+      opacity: 0; pointer-events: none;
+      transition: opacity 180ms ease, transform 180ms ease;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+    .toast button { flex: 0 0 auto; border: 0; background: transparent; color: #d9c49b; font-size: 13px; font-weight: 600; padding: 4px 7px; cursor: pointer; }
+
+    /* ---------- Desktop / larger screens ---------- */
+    @media (min-width: 700px) {
+      .app { padding: 0 30px; }
+      .topbar { padding-top: 26px; }
+      main { padding-bottom: 142px; }
+      .sheet-overlay { align-items: center; padding: 28px; }
+      .sheet { border-radius: 24px; padding: 12px 30px 28px; }
+      .card { padding-top: 21px; padding-bottom: 23px; }
+      .capture-wrap { padding-bottom: 24px; }
+      .toast { bottom: 108px; }
+    }
+    @media (max-width: 380px) {
+      .app { padding: 0 17px; }
+      .brand { font-size: 19px; }
+      .card-title { font-size: 17.5px; }
+      .card-summary { font-size: 14px; }
+      .strip .strip-meta { display: none; }
+      .sheet { padding-left: 19px; padding-right: 19px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button class="icon-btn" id="backBtn" data-action="back" aria-label="返回" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
+        <div class="title-wrap">
+          <span class="mark" aria-hidden="true"></span>
+          <span class="brand" id="titleText">外置大脑</span>
+        </div>
+      </div>
+      <button class="icon-btn" id="searchBtn" data-action="open-search" aria-label="搜索">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.8"/><path d="M20 20l-4.2-4.2"/></svg>
+      </button>
+    </header>
+
+    <main>
+      <section class="view active" id="viewStream" aria-label="信息流"></section>
+
+      <section class="view" id="viewPending" aria-label="待决定">
+        <div class="view-head">
+          <p class="view-kicker">只有真正影响行动的事</p>
+          <h1 class="view-title">待决定</h1>
+          <p class="view-sub">AI 拿不准的地方，给你几个可以直接点的提案。其余时候不打扰。</p>
+        </div>
+        <div id="pendingList"></div>
+      </section>
+
+      <section class="view" id="viewToday" aria-label="今天">
+        <div class="view-head">
+          <p class="view-kicker">只显示有明确时间的事</p>
+          <h1 class="view-title">今天</h1>
+          <p class="view-sub">12 月 18 日 · 星期五。没有具体时间的待办不会挤进这里。</p>
+        </div>
+        <div id="todayList"></div>
+      </section>
+
+      <section class="view" id="viewSearch" aria-label="搜索">
+        <div class="view-head">
+          <p class="view-kicker">关键词、标签或原文</p>
+          <h1 class="view-title">找回来</h1>
+        </div>
+        <label class="search-field">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.8"/><path d="M20 20l-4.2-4.2"/></svg>
+          <input id="searchInput" type="search" placeholder="搜关键词、标签或原文…" autocomplete="off" spellcheck="false" aria-label="搜索卡片">
+        </label>
+        <div id="searchResults"></div>
+      </section>
+    </main>
+
+    <div class="capture-wrap" id="captureWrap">
+      <form class="capture" id="captureForm" autocomplete="off">
+        <textarea id="captureInput" rows="1" maxlength="20000" placeholder="丢点什么进来…" aria-label="把信息丢进外置大脑"></textarea>
+        <button class="capture-send" id="sendBtn" type="submit" aria-label="收下这条信息" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="M6 11l6-6 6 6"/></svg>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <div class="sheet-overlay" id="sheetOverlay" hidden>
+    <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="卡片详情"></div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const DEMO_TODAY = '2026-12-18';
+      const WEEKEND_OPTIONS = [
+        { label: '周六 12/19 下午 2 点', value: '2026-12-19T14:00:00+08:00' },
+        { label: '周日 12/20 上午 10 点', value: '2026-12-20T10:00:00+08:00' },
+        { label: '暂不安排，只保留为想法', value: 'ignore' }
+      ];
+
+      let uid = 0;
+      const nextId = (prefix) => `${prefix}-${++uid}`;
+
+      const initialCards = [
+        {
+          id: 'c1', createdAt: '今天 09:42', status: 'organized', softLabel: 'mixed',
+          title: '周五产品评审',
+          summary: '今天下午 3 点在三楼会议室开产品评审会，需要带上原型和报价单。',
+          tags: ['产品', '会议'],
+          keyPoints: ['时间：今天 15:00', '地点：三楼会议室', '需带原型和报价单'],
+          tasks: [{ id: 't1', text: '带原型和报价单', dueText: null, dueDate: null, dueAt: '2026-12-18T15:00:00+08:00', done: false }],
+          events: [{ id: 'e1', title: '产品评审会', startAt: '2026-12-18T15:00:00+08:00', endAt: null, allDay: false, location: '三楼会议室', startLabel: '今天 15:00', evidence: '周五下午3点在三楼会议室开产品评审会' }],
+          raw: '周五下午3点在三楼会议室开产品评审会，记得带上原型和报价单。',
+          source: '网页输入', capturedAt: '2026-12-18 09:42',
+          basis: '原文明确提到时间、地点和需要携带的物品；同一句里拆出一个日程和一条会前待办。',
+          decision: null
+        },
+        {
+          id: 'c2', createdAt: '今天 08:16', status: 'needs_decision', softLabel: 'event',
+          title: '周末想去看展',
+          summary: '想去看展，需要帮忙安排一个具体时间。',
+          tags: ['看展', '周末'],
+          keyPoints: [],
+          tasks: [], events: [],
+          raw: '周末想去看展，帮我安排一下时间。',
+          source: '手机分享', capturedAt: '2026-12-18 08:16',
+          basis: '原文只说了“周末”，没有具体日期和时间；不自动排程，等待你的选择。',
+          decision: {
+            type: 'ambiguous_time',
+            question: '想安排在什么时候去看展？',
+            reason: '原文只说了周末，没有具体日期和时间',
+            options: WEEKEND_OPTIONS
+          }
+        },
+        {
+          id: 'c3', createdAt: '昨天 22:18', status: 'organized', softLabel: 'idea',
+          title: '好的工具应该消失在习惯里',
+          summary: '关于产品克制的一点想法：好的工具应该融入习惯，甚至让人感觉不到它的存在，也许可以作为设计原则。',
+          tags: ['想法', '产品'],
+          keyPoints: ['好的工具应该消失在习惯里', '可以把它作为产品的设计原则'],
+          tasks: [], events: [],
+          raw: '突然想到：好的工具应该消失在习惯里。也许可以把这个作为产品的设计原则。',
+          source: '网页输入', capturedAt: '2026-12-17 22:18',
+          basis: '这是一条个人想法，不需要生成待办或日程。',
+          decision: null
+        },
+        {
+          id: 'c4', createdAt: '12月16日', status: 'organized', softLabel: 'reference',
+          title: '深度工作的四个习惯',
+          summary: '一篇资料总结了深度工作的四个习惯，并认为环境设计比意志力更可靠。',
+          tags: ['资料', '效率'],
+          keyPoints: ['在固定时段关闭消息通知', '把任务拆成 25 分钟的小块', '每天只安排三件最重要的事', '结束时记录次日第一步'],
+          tasks: [], events: [],
+          raw: '这篇文章总结深度工作的四个习惯：一是在固定时段关闭消息通知；二是把任务拆成25分钟的小块；三是每天只安排三件最重要的事；四是结束时记录次日第一步。作者认为，环境设计比意志力更可靠。',
+          source: '网页输入', capturedAt: '2026-12-16 20:05',
+          basis: '外部文章的通用建议，是参考资料，不是你自己的任务；没有可抽取的个人待办或日程。',
+          decision: null
+        }
+      ];
+
+      const state = {
+        view: 'stream',
+        query: '',
+        cards: initialCards.map(card => ({ ...card })),
+        openCardId: null
+      };
+
+      const els = {
+        titleText: document.getElementById('titleText'),
+        backBtn: document.getElementById('backBtn'),
+        searchBtn: document.getElementById('searchBtn'),
+        viewStream: document.getElementById('viewStream'),
+        viewPending: document.getElementById('viewPending'),
+        viewToday: document.getElementById('viewToday'),
+        viewSearch: document.getElementById('viewSearch'),
+        pendingList: document.getElementById('pendingList'),
+        todayList: document.getElementById('todayList'),
+        searchInput: document.getElementById('searchInput'),
+        searchResults: document.getElementById('searchResults'),
+        captureWrap: document.getElementById('captureWrap'),
+        captureForm: document.getElementById('captureForm'),
+        captureInput: document.getElementById('captureInput'),
+        sendBtn: document.getElementById('sendBtn'),
+        toast: document.getElementById('toast'),
+        sheetOverlay: document.getElementById('sheetOverlay'),
+        sheet: document.getElementById('sheet')
+      };
+
+      const ICON_CALENDAR = '<svg class="strip-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/></svg>';
+      const ICON_CLOCK = '<svg class="strip-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 1.8"/></svg>';
+      const ICON_CLOSE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+
+      function esc(value) {
+        return String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+      }
+      function trimText(value, max) {
+        const text = String(value ?? '').replace(/\s+/g, ' ').trim();
+        return text.length > max ? text.slice(0, max - 1) + '…' : text;
+      }
+      function timeHM(iso) {
+        const m = /T(\d{2}):(\d{2})/.exec(iso || '');
+        return m ? `${m[1]}:${m[2]}` : '';
+      }
+      function dateKey(iso) { return (iso || '').slice(0, 10); }
+      function shortcutDate(iso) {
+        const key = dateKey(iso);
+        if (key === DEMO_TODAY) return '今天';
+        const parts = key.split('-');
+        if (parts.length === 3) return `${Number(parts[1])}/${Number(parts[2])}`;
+        return key;
+      }
+
+      function pendingCards() {
+        return state.cards.filter(card => card.status === 'needs_decision' && card.decision);
+      }
+
+      function renderHeader() {
+        const titles = { stream: '外置大脑', pending: '待决定', today: '今天', search: '搜索' };
+        els.titleText.textContent = titles[state.view] || '外置大脑';
+        els.titleText.className = state.view === 'stream' ? 'brand' : 'page-title';
+        els.backBtn.hidden = state.view === 'stream';
+        els.searchBtn.hidden = state.view === 'search';
+      }
+
+      function toggleView() {
+        const map = { stream: els.viewStream, pending: els.viewPending, today: els.viewToday, search: els.viewSearch };
+        Object.entries(map).forEach(([name, node]) => node.classList.toggle('active', name === state.view));
+        els.captureWrap.hidden = state.view !== 'stream';
+      }
+
+      function tagsHtml(tags) {
+        if (!tags || !tags.length) return '';
+        return `<div class="tags">${tags.map(tag => `<span class="tag">${esc(tag)}</span>`).join('')}</div>`;
+      }
+
+      function taskRowHtml(card, task) {
+        return `<div class="task-line">
+          <button class="check" type="button" role="checkbox" aria-checked="${task.done ? 'true' : 'false'}" aria-pressed="${task.done ? 'true' : 'false'}" aria-label="标记待办：${esc(task.text)}" data-action="toggle-task" data-id="${esc(card.id)}" data-task="${esc(task.id)}"></button>
+          <span class="task-text ${task.done ? 'done' : ''}">${esc(task.text)}</span>
+        </div>`;
+      }
+
+      function facetsHtml(card) {
+        const parts = [];
+        (card.events || []).forEach(event => {
+          const sub = [event.location].filter(Boolean).map(esc).join(' · ');
+          parts.push(`<div class="facet"><span class="facet-label">日程</span><div class="facet-body"><span class="facet-time">${esc(event.startLabel || `${shortcutDate(event.startAt)} ${timeHM(event.startAt)}`)}</span>${sub ? ` <span class="facet-sub">· ${sub}</span>` : ''}</div></div>`);
+        });
+        (card.tasks || []).forEach(task => {
+          parts.push(`<div class="facet"><span class="facet-label task">待办</span><div class="facet-body">${taskRowHtml(card, task)}</div></div>`);
+        });
+        return parts.length ? `<div class="facets">${parts.join('')}</div>` : '';
+      }
+
+      function cardHtml(card) {
+        if (card.status === 'pending') {
+          return `<article class="card processing" aria-busy="true">
+            <div class="card-head"><span class="status processing">整理中</span></div>
+            <h2 class="card-title">${esc(trimText(card.raw, 26))}</h2>
+            <p class="card-summary">原文已保存，正在生成摘要、标签与结构件…</p>
+          </article>`;
+        }
+        const status = card.status === 'needs_decision'
+          ? `<div class="card-head"><span class="status">待决定</span></div>`
+          : '';
+        return `<article class="card" data-action="open-card" data-id="${esc(card.id)}" tabindex="0" role="button" aria-label="打开卡片：${esc(card.title)}">
+          ${status}
+          <h2 class="card-title">${esc(card.title)}</h2>
+          <p class="card-summary">${esc(card.summary)}</p>
+          ${tagsHtml(card.tags)}
+          ${facetsHtml(card)}
+        </article>`;
+      }
+
+      function renderStream() {
+        const pending = pendingCards();
+        const todayEvents = state.cards.flatMap(card => card.events || []).filter(event => dateKey(event.startAt) === DEMO_TODAY).sort((a, b) => a.startAt.localeCompare(b.startAt));
+        const strips = [];
+        if (todayEvents.length) {
+          const first = todayEvents[0];
+          strips.push(`<button class="strip today" type="button" data-action="go-today">${ICON_CALENDAR}<span class="strip-main">今天 · ${esc(timeHM(first.startAt))} ${esc(first.title)}</span><span class="strip-meta">${todayEvents.length > 1 ? `共 ${todayEvents.length} 项` : '查看今天'} →</span></button>`);
+        }
+        if (pending.length) {
+          strips.push(`<button class="strip pending" type="button" data-action="go-pending">${ICON_CLOCK}<span class="strip-main">待决定 ${pending.length} · ${esc(pending[0].title)}</span><span class="strip-meta">去看看 →</span></button>`);
+        }
+        const cards = state.cards.map(cardHtml).join('');
+        els.viewStream.innerHTML = `
+          ${strips.length ? `<div class="strips">${strips.join('')}</div>` : ''}
+          <div class="day-label">最近</div>
+          ${cards || `<div class="empty"><div class="empty-mark"></div><h2>把任何想记住的东西丢进来</h2><p>原文会先原样保存，AI 再替你整理成卡片。</p></div>`}
+          <p class="mock-note">交互原型 · 示例数据 · 整理过程为模拟效果</p>`;
+      }
+
+      function optionsHtml(card, decision) {
+        return `<div class="options">${decision.options.map((option, index) => {
+          const quiet = option.value === 'ignore';
+          return `<button class="option-btn ${quiet ? 'quiet' : ''}" type="button" data-action="resolve-option" data-id="${esc(card.id)}" data-index="${index}">
+            <span class="option-num">${String(index + 1).padStart(2, '0')}</span><span>${esc(option.label)}</span>
+          </button>`;
+        }).join('')}</div>`;
+      }
+
+      function renderPending() {
+        const pending = pendingCards();
+        if (!pending.length) {
+          els.pendingList.innerHTML = `<div class="empty"><div class="empty-mark"></div><h2>都决定了，很清爽</h2><p>拿不准的事才会来这里。处理完就可以回到信息流。</p><button class="btn" type="button" data-action="back">返回信息流</button></div>`;
+          return;
+        }
+        els.pendingList.innerHTML = pending.map(card => `
+          <article class="decision-card">
+            <p class="decision-source">${esc(card.raw)}</p>
+            <h2 class="decision-question">${esc(card.decision.question)}</h2>
+            <p class="decision-reason">AI 不确定 · ${esc(card.decision.reason)}</p>
+            ${optionsHtml(card, card.decision)}
+          </article>`).join('');
+      }
+
+      function renderToday() {
+        const events = [];
+        const tasks = [];
+        state.cards.forEach(card => {
+          (card.events || []).forEach(event => {
+            if (event.startAt) events.push({ card, event, key: dateKey(event.startAt) });
+          });
+          (card.tasks || []).forEach(task => {
+            if (task.done) return;
+            const key = task.dueDate || (task.dueAt ? dateKey(task.dueAt) : null);
+            if (key) tasks.push({ card, task, key, iso: task.dueAt || `${task.dueDate}T23:59:00+08:00` });
+          });
+        });
+        const todayEvents = events.filter(item => item.key === DEMO_TODAY).sort((a, b) => a.event.startAt.localeCompare(b.event.startAt));
+        const todayTasks = tasks.filter(item => item.key === DEMO_TODAY).sort((a, b) => a.iso.localeCompare(b.iso));
+        const upcoming = events.filter(item => item.key > DEMO_TODAY).sort((a, b) => a.event.startAt.localeCompare(b.event.startAt));
+
+        const rowEvent = (item, upcomingFlag) => {
+          const { card, event } = item;
+          const meta = [];
+          if (event.location) meta.push(event.location);
+          if (!upcomingFlag) meta.push(timeHM(event.endAt) ? `至 ${timeHM(event.endAt)}` : '来自你的卡片');
+          return `<div class="timeline-row ${upcomingFlag ? 'upcoming' : ''}" data-action="open-card" data-id="${esc(card.id)}" tabindex="0" role="button" aria-label="打开卡片：${esc(card.title)}">
+            <div class="timeline-time">${upcomingFlag ? `<span class="upcoming-date">${esc(shortcutDate(event.startAt))}</span><br>${esc(timeHM(event.startAt))}` : esc(timeHM(event.startAt))}</div>
+            <div><p class="timeline-title">${esc(event.title || card.title)}</p><p class="timeline-meta"><span class="timeline-kind">日程</span>${esc(meta.join(' · ') || '—')}</p></div>
+          </div>`;
+        };
+        const rowTask = (item) => {
+          const { card, task } = item;
+          return `<div class="timeline-row" data-action="open-card" data-id="${esc(card.id)}" tabindex="0" role="button" aria-label="打开卡片：${esc(card.title)}">
+            <div class="timeline-time">${task.dueAt ? esc(timeHM(task.dueAt)) : '今天'}</div>
+            <div><p class="timeline-title">${esc(task.text)}</p><p class="timeline-meta"><span class="timeline-kind task">待办</span>来自「${esc(trimText(card.title, 16))}」</p></div>
+          </div>`;
+        };
+
+        if (!todayEvents.length && !todayTasks.length && !upcoming.length) {
+          els.todayList.innerHTML = `<div class="empty"><div class="empty-mark"></div><h2>今天没有确定安排</h2><p>明确的日程和到期待办才会出现在这里；没有时间的待办会留在信息流里。</p></div>`;
+          return;
+        }
+        let html = '';
+        if (todayEvents.length) html += `<div class="section-title">今天 · 12 月 18 日</div>${todayEvents.map(item => rowEvent(item, false)).join('')}`;
+        if (todayTasks.length) html += `<div class="section-title">今天到期</div>${todayTasks.map(rowTask).join('')}`;
+        if (upcoming.length) html += `<div class="section-title">接下来</div>${upcoming.map(item => rowEvent(item, true)).join('')}`;
+        els.todayList.innerHTML = html;
+      }
+
+      function cardMatches(card, query) {
+        const q = query.trim().toLowerCase();
+        if (!q) return false;
+        const parts = [
+          card.title, card.summary, card.raw, card.basis,
+          ...(card.tags || []),
+          ...(card.keyPoints || []),
+          ...(card.tasks || []).flatMap(task => [task.text, task.dueText]),
+          ...(card.events || []).flatMap(event => [event.title, event.location, event.startLabel, event.evidence])
+        ];
+        return parts.some(part => String(part || '').toLowerCase().includes(q));
+      }
+
+      function renderSearch() {
+        const q = state.query.trim();
+        if (!q) {
+          els.searchResults.innerHTML = `<div class="search-empty">试着搜一个关键词、一个标签，或原文里的某句话。<br>去重和权限？后面由 AI 帮你找。</div>`;
+          return;
+        }
+        const matches = state.cards.filter(card => card.status !== 'pending' && cardMatches(card, q));
+        if (!matches.length) {
+          els.searchResults.innerHTML = `<div class="search-empty">没有找到相关记录。<br>外置大脑不会凭空编一个答案。</div>`;
+          return;
+        }
+        els.searchResults.innerHTML = `<p class="result-meta">找到 ${matches.length} 条相关记录</p>${matches.map(cardHtml).join('')}`;
+      }
+
+      function sheetContent(card) {
+        const isPending = card.status === 'needs_decision' && card.decision;
+        const decisionHtml = isPending ? `
+          <div class="sheet-decision">
+            <h3 class="decision-question">${esc(card.decision.question)}</h3>
+            <p class="decision-reason">AI 不确定 · ${esc(card.decision.reason)}</p>
+            ${optionsHtml(card, card.decision)}
+          </div>` : '';
+        const keyPointsHtml = (card.keyPoints && card.keyPoints.length) ? `
+          <div class="sheet-section-label">关键点</div>
+          <ul class="key-points">${card.keyPoints.map(point => `<li>${esc(point)}</li>`).join('')}</ul>` : '';
+        return `
+          <div class="sheet-grab"></div>
+          <div class="sheet-head">
+            <span class="sheet-kicker">${isPending ? '待决定' : '卡片详情'}</span>
+            <button class="icon-btn" type="button" data-action="close-sheet" aria-label="关闭">${ICON_CLOSE}</button>
+          </div>
+          <h2 class="sheet-title">${esc(card.title)}</h2>
+          <p class="sheet-summary">${esc(card.summary)}</p>
+          ${tagsHtml(card.tags)}
+          ${decisionHtml}
+          ${facetsHtml(card)}
+          ${keyPointsHtml}
+          <div class="raw-block">
+            <div class="raw-label">原文</div>
+            <p class="raw-text">${esc(card.raw)}</p>
+            <div class="raw-meta">来源：${esc(card.source || '网页输入')} · ${esc(card.capturedAt || '')}</div>
+            <div class="raw-basis">整理依据：${esc(card.basis || '尚未记录')}</div>
+          </div>
+          <div class="sheet-actions">
+            <button class="link-btn" type="button" data-action="reprocess" data-id="${esc(card.id)}">重新整理</button>
+            <button class="btn danger" type="button" data-action="delete-card" data-id="${esc(card.id)}">删除</button>
+          </div>`;
+      }
+
+      function renderSheet() {
+        if (!state.openCardId) {
+          els.sheetOverlay.hidden = true;
+          document.documentElement.style.overflow = '';
+          return;
+        }
+        const card = state.cards.find(item => item.id === state.openCardId);
+        if (!card) {
+          state.openCardId = null;
+          els.sheetOverlay.hidden = true;
+          document.documentElement.style.overflow = '';
+          return;
+        }
+        els.sheet.innerHTML = sheetContent(card);
+        els.sheetOverlay.hidden = false;
+        document.documentElement.style.overflow = 'hidden';
+      }
+
+      function render() {
+        renderHeader();
+        toggleView();
+        renderStream();
+        renderPending();
+        renderToday();
+        renderSearch();
+        renderSheet();
+      }
+
+      function setView(view) {
+        state.view = view;
+        render();
+        if (view === 'search') {
+          requestAnimationFrame(() => els.searchInput.focus());
+        } else {
+          window.scrollTo({ top: 0, behavior: 'auto' });
+        }
+      }
+
+      function openCard(id) {
+        state.openCardId = id;
+        renderSheet();
+      }
+
+      function closeSheet() {
+        state.openCardId = null;
+        renderSheet();
+      }
+
+      let toastTimer = null;
+      function hideToast() {
+        els.toast.classList.remove('show');
+        window.clearTimeout(toastTimer);
+        toastTimer = window.setTimeout(() => { els.toast.hidden = true; }, 200);
+      }
+      function showToast(message, onUndo) {
+        window.clearTimeout(toastTimer);
+        els.toast.hidden = false;
+        els.toast.innerHTML = `<span>${esc(message)}</span>${onUndo ? '<button type="button" id="toastUndo">撤销</button>' : ''}`;
+        requestAnimationFrame(() => els.toast.classList.add('show'));
+        if (onUndo) {
+          const undoBtn = document.getElementById('toastUndo');
+          undoBtn.addEventListener('click', () => {
+            hideToast();
+            onUndo();
+          }, { once: true });
+        }
+        toastTimer = window.setTimeout(hideToast, 6000);
+      }
+
+      function toggleTask(cardId, taskId) {
+        const card = state.cards.find(item => item.id === cardId);
+        if (!card) return;
+        const task = (card.tasks || []).find(item => item.id === taskId);
+        if (!task) return;
+        task.done = !task.done;
+        render();
+      }
+
+      function resolveOption(cardId, index) {
+        const card = state.cards.find(item => item.id === cardId);
+        if (!card || !card.decision) return;
+        const option = card.decision.options[index];
+        if (!option) return;
+        const snapshot = JSON.parse(JSON.stringify(card));
+        if (option.value === 'ignore') {
+          card.status = 'organized';
+          card.decision = null;
+          if (card.softLabel === 'event' || card.softLabel === 'task') card.softLabel = 'idea';
+          card.basis = '你选择先不安排时间；保留为普通卡片，不会再追问。';
+          render();
+          showToast('已保留为普通卡片', () => { restoreCard(card, snapshot); });
+        } else {
+          card.events = [{
+            id: nextId('e'), title: card.title,
+            startAt: option.value, endAt: null, allDay: false, location: null,
+            startLabel: option.label, evidence: card.raw
+          }];
+          card.status = 'organized';
+          card.decision = null;
+          card.softLabel = 'event';
+          card.basis = `你从 AI 的提案中选择了「${option.label}」；已安排进应用内日程，可随时撤销。`;
+          render();
+          showToast(`已安排：${option.label}`, () => { restoreCard(card, snapshot); });
+        }
+      }
+
+      function restoreCard(card, snapshot) {
+        Object.keys(card).forEach(key => { delete card[key]; });
+        Object.assign(card, snapshot);
+        render();
+      }
+
+      function deleteCard(cardId) {
+        const index = state.cards.findIndex(item => item.id === cardId);
+        if (index < 0) return;
+        const removed = state.cards[index];
+        state.cards.splice(index, 1);
+        if (state.openCardId === cardId) {
+          state.openCardId = null;
+          document.documentElement.style.overflow = '';
+        }
+        render();
+        showToast('已删除卡片和原文', () => {
+          state.cards.splice(Math.min(index, state.cards.length), 0, removed);
+          render();
+        });
+      }
+
+      function autoGrow() {
+        const input = els.captureInput;
+        input.style.height = 'auto';
+        input.style.height = Math.max(38, Math.min(input.scrollHeight, 112)) + 'px';
+        els.sendBtn.disabled = !input.value.trim();
+      }
+
+      function makeWeekendDecision() {
+        return {
+          type: 'ambiguous_time',
+          question: '想安排在什么时候？',
+          reason: '原文只提到周末，没有具体日期和时间',
+          options: WEEKEND_OPTIONS.map(option => ({ ...option }))
+        };
+      }
+
+      function demoOrganize(card) {
+        const raw = card.raw.trim();
+        const firstSentence = raw.split(/[。.!！?？\n]/)[0].trim() || raw;
+        const base = {
+          source: '网页输入', capturedAt: '2026-12-18 · 原型输入', createdAt: '刚刚',
+          keyPoints: [], tasks: [], events: [], decision: null, status: 'organized', softLabel: 'reference',
+          basis: '原型演示：真实版本会由 AI 按契约整理，并保留原文证据与整理依据。'
+        };
+        if (/周末/.test(raw) && /(安排|看展|去|爬山|聚|逛)/.test(raw)) {
+          return {
+            ...base, softLabel: 'event', status: 'needs_decision',
+            title: trimText(firstSentence, 22),
+            summary: '已记下这个想法，但原文只提到周末，需要你来定一个具体时间。',
+            tags: ['计划', '周末'], decision: makeWeekendDecision()
+          };
+        }
+        if (/(提醒我|记得|别忘|待办|前.*(交|发|提交|完成|准备))/.test(raw)) {
+          const taskText = firstSentence.length > 56 ? firstSentence.slice(0, 55) + '…' : firstSentence;
+          return {
+            ...base, softLabel: 'task', tags: ['待办'],
+            title: trimText(firstSentence, 22),
+            summary: raw.length > 96 ? raw.slice(0, 95) + '…' : raw,
+            tasks: [{ id: nextId('t'), text: taskText, dueText: null, dueDate: null, dueAt: null, done: false }],
+            basis: '原型演示：识别为待办；真实版本会由 AI 解析日期、给出原文证据，含糊时间会进入待决定。'
+          };
+        }
+        return {
+          ...base, tags: ['随手记'],
+          title: trimText(firstSentence, 22),
+          summary: raw.length > 96 ? raw.slice(0, 95) + '…' : raw
+        };
+      }
+
+      els.captureInput.addEventListener('input', autoGrow);
+      els.captureInput.addEventListener('keydown', event => {
+        if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+          event.preventDefault();
+          els.captureForm.requestSubmit();
+        }
+      });
+      els.captureForm.addEventListener('submit', event => {
+        event.preventDefault();
+        const raw = els.captureInput.value.trim();
+        if (!raw) { els.captureInput.focus(); return; }
+        const card = {
+          id: nextId('c'), raw, status: 'pending', title: '', summary: '', tags: [], keyPoints: [],
+          tasks: [], events: [], softLabel: 'unknown', decision: null
+        };
+        state.cards.unshift(card);
+        els.captureInput.value = '';
+        autoGrow();
+        state.view = 'stream';
+        render();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        showToast('已收下，正在整理…');
+        window.setTimeout(() => {
+          if (!state.cards.includes(card)) return;
+          Object.assign(card, demoOrganize(card));
+          render();
+          if (card.status === 'needs_decision') {
+            showToast('整理好了 · 有 1 件事想跟你确认');
+          } else if (card.events.length) {
+            showToast('整理好了 · 已排入日程');
+          }
+        }, 950);
+      });
+
+      els.searchInput.addEventListener('input', () => {
+        state.query = els.searchInput.value;
+        renderSearch();
+      });
+
+      document.addEventListener('click', event => {
+        const target = event.target.closest('[data-action]');
+        if (!target) return;
+        const { action, id, index, task } = target.dataset;
+        if (action === 'open-card') {
+          openCard(id);
+        } else if (action === 'open-search') {
+          setView('search');
+        } else if (action === 'back') {
+          setView('stream');
+        } else if (action === 'go-pending') {
+          setView('pending');
+        } else if (action === 'go-today') {
+          setView('today');
+        } else if (action === 'close-sheet') {
+          closeSheet();
+        } else if (action === 'toggle-task') {
+          event.stopPropagation();
+          toggleTask(id, task);
+        } else if (action === 'resolve-option') {
+          event.stopPropagation();
+          resolveOption(id, Number(index));
+        } else if (action === 'delete-card') {
+          event.stopPropagation();
+          deleteCard(id);
+        } else if (action === 'reprocess') {
+          event.stopPropagation();
+          showToast('原型演示：真实版本会重新调用 AI，并保留旧结果供你对比');
+        }
+      });
+
+      document.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+          if (state.openCardId) { closeSheet(); return; }
+          if (state.view !== 'stream') { setView('stream'); }
+          return;
+        }
+        if ((event.key === 'Enter' || event.key === ' ') && event.target.matches?.('[data-action="open-card"]')) {
+          event.preventDefault();
+          openCard(event.target.dataset.id);
+        }
+      });
+
+      els.sheetOverlay.addEventListener('click', event => {
+        if (event.target === els.sheetOverlay) closeSheet();
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>
