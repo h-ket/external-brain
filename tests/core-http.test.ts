@@ -142,7 +142,7 @@ describe('framework-free Core HTTP API', () => {
 
   it('rate limits login with one global owner key even when forwarded IP headers change', async () => {
     let limited = false;
-    for (let index = 0; index < 10; index += 1) {
+    for (let index = 0; index < 12; index += 1) {
       const response = await handleCoreRequest(jsonRequest('http://localhost:3000/api/v1/auth/login', {
         method: 'POST',
         headers: { 'x-forwarded-for': `198.51.100.${index}` },

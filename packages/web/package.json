@@ -1,6 +1,6 @@
 {
   "name": "@external-brain/web",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "description": "External Brain Web GUI and thin Core API proxy",
   "scripts": {
@@ -9,7 +9,7 @@
     "start": "next start"
   },
   "dependencies": {
-    "@external-brain/core": "0.2.1",
+    "@external-brain/core": "0.3.0",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1"

@@ -225,6 +225,14 @@ export interface AgendaItem {
   dueText: string | null;
 }
 
+export interface AgendaData {
+  today: { key: string; label: string };
+  timezone: string;
+  overdue: AgendaItem[];
+  todayItems: AgendaItem[];
+  upcoming: AgendaItem[];
+}
+
 export interface OverviewStrip {
   agenda: { kind: 'overdue' | 'today' | 'upcoming'; label: string; detail: string } | null;
   pending: { count: number; title: string } | null;

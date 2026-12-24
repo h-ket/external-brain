@@ -1,8 +1,8 @@
 # 04 · Web 第一个可使用版本（EB-Web 0.1）
 
-文档修订：v0.2 · 对应产品线：Web v0.1.x（首版 v0.1.0；当前 Core/CLI/Web v0.2.1） · 状态：首版方案已实现并进入后续版本
+文档修订：v0.2 · 对应产品线：Web v0.1.x（首版 v0.1.0；当前 Core/CLI/Web v0.3.0） · 状态：首版方案已实现并进入后续版本
 
-> 当前实现说明：首版闭环已落地；v0.2.1 已拆分为 Core / CLI / Web，实际技术栈为 Next.js 16 + React 19 + TypeScript + 原生 `node:sqlite`（无 Drizzle / `better-sqlite3`），实际接口以 `packages/core/src/http/routes.ts` 为准。本文保留首版产品与交互决策；命令、部署和接口摘要请以 [README](../README.md) 与 [07 Core/CLI/Web 说明](07-core-cli-web.md) 为准。
+> 当前实现说明：首版闭环已落地；v0.3.0 已拆分为 Core / CLI / Web 并增加独立 `/agenda` 安排页，实际技术栈为 Next.js 16 + React 19 + TypeScript + 原生 `node:sqlite`（无 Drizzle / `better-sqlite3`），实际接口以 `packages/core/src/http/routes.ts` 为准。本文保留首版产品与交互决策；命令、部署和接口摘要请以 [README](../README.md) 与 [07 Core/CLI/Web 说明](07-core-cli-web.md) 为准。
 
 这份文档把 [产品定义](01-product-brief.md)、[AI 契约](02-ai-contract.md)、[MVP 方案](03-mvp-plan.md)和前面的讨论收敛成**第一个真的可以每天使用的 Web 版本**。它不是再加一轮功能，而是明确三件事：
 
@@ -239,7 +239,7 @@ AI 给的字段与用户改过的字段有安静但可辨的标注：用户改�
 ## 6. 技术与运行
 
 - **栈**：TypeScript + Next.js（App Router，Node runtime）+ React；SQLite（原生 `node:sqlite`，WAL，`busy_timeout`）与内置幂等 schema 初始化；样式为普通 CSS 变量/组件化，不引入重 UI 模板。
-- **进程**：单用户、单实例。v0.2.1 采用同机 Core HTTP 服务（持有 SQLite 与 worker）+ Web 薄代理 + CLI 客户端；**一个数据库只能有一个 Core 写入者/worker**。不要部署到无常驻进程的 Serverless。
+- **进程**：单用户、单实例。v0.3.0 采用同机 Core HTTP 服务（持有 SQLite 与 worker）+ Web 薄代理 + CLI 客户端；**一个数据库只能有一个 Core 写入者/worker**。不要部署到无常驻进程的 Serverless。
 - **队列**：`jobs` 表或等价持久化队列；worker 启动扫描遗留任务，原子领取，带租约/超时回收。AI 超时、429/5xx/网络错误按 03 的规则重试两次；401、余额不足、永久 Schema 错误不盲重试，保留原文并给可重试入口。单次调用不得阻塞 UI。
 - **AI 接入**：DeepSeek Key 只在服务端环境变量；沿用现有提示词与 Schema，必要时在提示词增加“摘要不得复述结构化字段，只补充信息”的约束并重跑 seed 评测。服务端用 Ajv/证据校验/日期规则兜底，不相信模型自述。上传到 DeepSeek 的内容与数据去向要在登录页/更多中可读说明。
 - **安全**：单用户口令只存强哈希（scrypt/Argon2）；会话 Cookie 为 `HttpOnly; Secure; SameSite=Lax`，写请求校验同源/CSRF；登录与捕获限流；请求体上限；React 文本转义、禁止不可信 HTML；CSP 与基础安全响应头；错误不回传堆栈、Key、文件路径。API Token/插件入口先只预留 guard，不做管理界面。

@@ -4,6 +4,7 @@ import {
   verifyPasscode,
 } from '../../../../../lib/auth';
 import { jsonError, readJsonBody, routeError } from '../../../../../lib/api';
+import { getDb } from '../../../../../lib/db';
 import { checkRateLimit } from '../../../../../lib/rate-limit';
 
 
@@ -11,7 +12,7 @@ export async function POST(request: ApiRequest) {
   try {
     // Single-owner deployment: use a trusted global key instead of a
     // client-spoofable forwarded IP. The same limiter covers all endpoints.
-    const limit = checkRateLimit('login:owner', 10, 5 * 60_000);
+    const limit = checkRateLimit(getDb(), 'login:owner', 10, 5 * 60_000);
     if (!limit.allowed) {
       const response = jsonError('rate_limited', '尝试次数过多，请稍后再试', 429);
       response.headers.set('Retry-After', String(limit.retryAfterSeconds));

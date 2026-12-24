@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
 
@@ -128,6 +128,26 @@ function startChild(label, command, args, cwd, env) {
   return child;
 }
 
+function runDailyBackup() {
+  if (process.env.EB_DISABLE_AUTO_BACKUP === '1') return;
+  const configured = process.env.DATABASE_PATH || './data/brain.db';
+  if (configured === ':memory:') return;
+  const databasePath = isAbsolute(configured) ? configured : resolve(root, configured);
+  if (!existsSync(databasePath)) return;
+  const result = spawnSync(process.execPath, [join(root, 'scripts', 'backup.mjs'), '--daily'], {
+    cwd: root,
+    env: process.env,
+    encoding: 'utf8',
+  });
+  if (result.status !== 0) {
+    const detail = (result.stderr || '').trim().split(/\r?\n/).at(-1) || `退出码 ${result.status}`;
+    console.error(`[backup] 自动备份失败（不影响本次启动）：${detail}`);
+    return;
+  }
+  const output = (result.stdout || '').trim();
+  if (output.includes('已生成')) console.log(output);
+}
+
 async function waitUntil(url, timeoutMs, child) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -175,6 +195,7 @@ if (webStatus.ours && coreStatus.ours) {
   process.exit(0);
 }
 if (!coreStatus.ours) {
+  runDailyBackup();
   console.log('正在启动 Core…');
   const coreChild = startChild('core', process.execPath, [coreEntry], root, {
     ...process.env,

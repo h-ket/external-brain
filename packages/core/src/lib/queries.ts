@@ -10,18 +10,10 @@ import {
   zonedWallToIso,
 } from './time';
 import { appTimezone, getDecisionRows, listFeed, projectCard } from './store';
-import type { AgendaItem, FeedCard, OverviewStrip, SearchMatch, SearchResult } from './types';
+import type { AgendaData, AgendaItem, FeedCard, OverviewStrip, SearchMatch, SearchResult } from './types';
 
 function effectiveNow(now?: Date): Date {
   return now ?? currentNow();
-}
-
-export interface AgendaData {
-  today: { key: string; label: string };
-  timezone: string;
-  overdue: AgendaItem[];
-  todayItems: AgendaItem[];
-  upcoming: AgendaItem[];
 }
 
 function taskSortMs(item: { dueAt: string | null; dueDate: string | null }, tz: string): number {

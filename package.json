@@ -1,8 +1,8 @@
 {
   "name": "external-brain",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
-  "description": "外置大脑 v0.2.1 — Core / CLI / Web 三部分",
+  "description": "外置大脑 v0.3.0 — Core / CLI / Web 三部分",
   "workspaces": [
     "packages/core",
     "packages/cli",

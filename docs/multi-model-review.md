@@ -62,7 +62,7 @@ Core / CLI / Web 架构边界清晰，产品定义克制且诚实（原文永生
 - **问题**：`docs/03` 与 `docs/04` 仍写 Tailwind/CSS Modules、Drizzle + `better-sqlite3`、`db:migrate`，实际只有 `ajv`/`ajv-formats` 与原生 `node:sqlite`（`packages/core/package.json:15-18`、`db.ts:1`）；`npm run eval` / `eval:dry` 在文档中反复出现但 `package.json` 中不存在；`docs/04:230-233` 接口路径与 `routes.ts:62-89` 不符；`docs/05:155` 要求健康检查返回 `0.1.1`，实际 `APP_VERSION='0.2.0'`（[version.ts](packages/core/src/version.ts)）；`docs/06:109` 称 `x-opencode-session` 每次请求自动生成，实际 `worker.ts:74`、`organizer.ts:216` 用基于 `cardId` 的稳定哈希，`docs/05:65` 又写「每次请求 32 位随机值」与同文件 `:69` 自相矛盾；`eval/README.md:64` 相对链接指向不存在的根目录；`docs/03:260` 承诺 docker-compose 含 Caddy/Nginx HTTPS 反代及 `backup.sh`，实际无反代、脚本是 `scripts/backup.mjs`；E2E 脚本默认连 `127.0.0.1:3100`、口令 `external-brain`，与 README 默认 3000 不一致且没有 npm script 入口。
 - **建议**：清理或实现 `npm run eval`，修正上述技术栈/路径/版本/链接，把 E2E 脚本加入 `package.json`（`test:e2e`）并统一 `E2E_BASE_URL` 默认值；统一失败状态文案（信息流「整理失败」`FeedCardItem.tsx:82` vs 详情「待整理」`CardDetail.tsx:475` vs 文档「整理失败 · 重试」/「待整理 · 重试」）。
 
-### M4. 安全边界与 UI 运维信息暴露【部分修复：限流仍为单实例内存】
+### M4. 安全边界与 UI 运维信息暴露【已修复：限流后于 v0.3.0 持久化】
 
 - **位置**：`packages/core/src/lib/api.ts:89-99`、`login/route.ts:14`、`capture-api.ts:12`、`auth.ts:86-111`、`rate-limit.ts:4-16`、`organizer.ts:288-290`、`docs/06-v0.1.2.md:47`、`packages/web/components/ModelSettingsView.tsx:188,250`、`next.config.ts:11-24`。
 - **问题**：`isSameOrigin` 对缺失 `Origin` 直接放行；登录与捕获限流键取自可被客户端伪造的 `x-forwarded-for`，且 `auth.ts` 与 `rate-limit.ts` 是两套独立进程内限流表，重启即清零；`redactSecret` 只替换 `config.apiKey`，`extraHeaders` 中敏感值若被上游回显不会脱敏；Core 裸 HTTP 响应无安全头，仅 Next 加了头且 CSP 只含 `frame-ancestors/base-uri/object-src`，无 `default-src`/`script-src`；模型设置页直接向普通用户展示 `SESSION_SECRET`、`MODEL_SETTINGS_SECRET` 等运维变量名；`BRAIN_PASSCODE` 明文回退（`auth.ts:48`）与 8 字符口令下限（`scripts/set-passcode.mjs:9`）偏弱。
@@ -123,7 +123,7 @@ Core / CLI / Web 架构边界清晰，产品定义克制且诚实（原文永生
 
 ## 七、处置记录（2026-12-23）
 
-历史结论保持原样；以下是本轮实际处置与验证证据，修复随 **v0.2.1** 发布。
+历史结论保持原样；以下是本轮实际处置与验证证据，修复随 **v0.2.1** 发布，其中限流持久化随后续 **v0.3.0** 完成。
 
 | 条目 | 状态 | 处置与证据 |
 |---|---|---|
@@ -133,7 +133,7 @@ Core / CLI / Web 架构边界清晰，产品定义克制且诚实（原文永生
 | M1 | 已修复 | 删除 `packages/web/lib/types.ts`、`time.ts`；Web 改从 `@external-brain/core/types` 与 `/time` 导入（Core 包新增子路径 exports 与 Web workspace 依赖）；`DEFAULT_TIMEZONE` 收敛到 Core `time.ts` 并在 store、/me、Web 界面复用；Core 与 CLI 版本号改为读取各自 `package.json`，不再手写源码副本。`package-lock.json` 已更新。 |
 | M2 | 部分修复 | 已抽出 `organizer.ts` 的统一 `requestRemoteJson`（网络/超时/HTTP 错误/脱敏共用），删除 `sanitizeDecision` 未使用的 `rawText` 参数；CLI 改为 `handlers` 命令分发表并处理 `trashed` 标签；重整理候选改用 `result.schemaVersion`，错误记录使用活动版本。`store.ts`、`BrainApp.tsx`、`CardDetail.tsx` 等巨型模块的完整拆分仍是后续结构债，不在本轮伪装为完成。 |
 | M3 | 已修复 | docs/03、04 加实现现状说明并修正接口/栈/备份描述；docs/05、06、07 修正版本、会话哈希与命令；`eval/README.md` 链接改到真实资源并明确自动评测器尚未实现；`package.json` 增加 `test:e2e:smoke`、`test:e2e:extra`、`test:e2e`、`db:restore`、`db:import`；E2E 默认地址统一为 3000；失败状态文案统一为「整理失败」。 |
-| M4 | 部分修复 | `isSameOrigin` 对缺失 `Origin` 只接受 `Sec-Fetch-Site: same-origin`；登录与捕获限流合并到 `rate-limit.ts`，使用不可伪造的 `login:owner` / `capture:owner` 键；`redactSecrets` 覆盖 API Key 与全部 `extraHeaders` 值；Core 增加统一安全响应头与 CSP，Web CSP 加严（已由生产 E2E 验证）；模型设置运维变量收进折叠的「高级」说明；口令最短 12 字符，生产校验拒绝默认开发口令。**剩余**：限流仍是单实例进程内实现，重启即清零；这是单用户本地/单实例部署的已知边界。 |
+| M4 | 已修复 | `isSameOrigin` 对缺失 `Origin` 只接受 `Sec-Fetch-Site: same-origin`；登录与捕获限流合并到 `rate-limit.ts`，使用不可伪造的 `login:owner` / `capture:owner` 键；`redactSecrets` 覆盖 API Key 与全部 `extraHeaders` 值；Core 增加统一安全响应头与 CSP，Web CSP 加严（已由生产 E2E 验证）；模型设置运维变量收进折叠的「高级」说明；口令最短 12 字符，生产校验拒绝默认开发口令。**v0.3.0 补齐**：限流记录持久化到 SQLite schema v3（`rate_limit_hits`，Core 重启不清零），新增 `tests/rate-limit.test.ts`；Caddy 示例补 HSTS 与隐藏 Server 头。 |
 | M5 | 已补配置与测试；Docker/Caddy 未实机 | `docker-compose.yml` 新增 `https` profile 的 Caddy 服务，新增 `deploy/Caddyfile` 与 `docs/08-https-deployment.md`（自动 HTTPS、首次 `.env` 初始化、备份/恢复/导入）；`tests/core-http.test.ts` 拆成 4 个独立测试，并覆盖安全头、缺失 Origin、`Sec-Fetch-Site`、Bearer 权限边界、撤销与全局限流；新增备份恢复/导入/环境/冲突/worker 测试。**未验证**：Docker 镜像构建、容器运行与真实证书签发（当前环境未实跑）；上线前需在目标 VPS 实测。 |
 
 本轮最终验证汇总见仓库 README「当前状态」与提交说明。

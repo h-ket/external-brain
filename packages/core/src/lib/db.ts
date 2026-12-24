@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS meta (
@@ -164,6 +164,12 @@ CREATE TABLE IF NOT EXISTS ai_provider_settings (
   updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS rate_limit_hits (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  bucket_key TEXT NOT NULL,
+  hit_at INTEGER NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_cards_captured ON cards(created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_cards_trashed ON cards(trashed_at);
 CREATE INDEX IF NOT EXISTS idx_revisions_card ON metadata_revisions(card_id, revision_no);
@@ -174,6 +180,7 @@ CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status, run_after);
 CREATE INDEX IF NOT EXISTS idx_ai_runs_card ON ai_runs(card_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_change_log_card ON change_log(card_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_api_tokens_hash ON api_tokens(token_hash);
+CREATE INDEX IF NOT EXISTS idx_rate_limit_hits_key ON rate_limit_hits(bucket_key, hit_at);
 `;
 
 type GlobalWithDb = typeof globalThis & {

@@ -39,7 +39,7 @@ npm start
 docker compose --profile https up -d --build
 ```
 
-Caddy 配置见 [deploy/Caddyfile](../deploy/Caddyfile)：自动把 `https://$BRAIN_DOMAIN` 反代到容器内 `brain:3000`，证书保存到 `caddy-data` 卷。`brain` 容器仍只把 3000 端口发布到宿主 `127.0.0.1`，公网只经过 Caddy。容器 HTTP → HTTPS 跳转由 Caddy 自动处理。
+Caddy 配置见 [deploy/Caddyfile](../deploy/Caddyfile)：自动把 `https://$BRAIN_DOMAIN` 反代到容器内 `brain:3000`，证书保存到 `caddy-data` 卷；同时发送 HSTS、隐藏 Server 头。`brain` 容器仍只把 3000 端口发布到宿主 `127.0.0.1`，公网只经过 Caddy。容器 HTTP → HTTPS 跳转由 Caddy 自动处理。
 
 国内 VPS / 无法直连 Let's Encrypt 时，需自备证书挂载或改用 DNS 验证方案；本项目只提供标准 Caddy 示例。
 
@@ -56,6 +56,8 @@ docker compose start brain caddy
 ```
 
 `restore.mjs` 会校验备份命名、完整性与必需表，并自动把恢复前数据库保存到 `/data/backups/restore-rollbacks/`。
+
+本机运行 `open-brain.cmd` / `npm run open` / `npm start` 时，如果已有本地数据库，启动 Core 前会自动调用 `backup.mjs --daily` 生成当日首份通过完整性/外键校验的快照，保留 `BACKUP_KEEP` 份（默认 7）；失败只告警不阻塞启动。设 `EB_DISABLE_AUTO_BACKUP=1` 可关闭。登录/捕获限流已持久化在 SQLite，Core 重启不会清零。
 
 可读 JSON 迁移（与全量数据库快照不同）：
 

@@ -83,6 +83,8 @@ try {
   await page.getByRole('button', { name: '进入', exact: true }).click();
   await page.locator('.card').first().waitFor();
 
+  check((await page.locator('.topbar a[aria-label="打开安排页面"]').count()) === 1, '主界面提供独立安排页面入口');
+
   // Agenda with upcoming items reachable from the conditional feed strip.
   const strip = page.locator('.strips .strip.today').first();
   await strip.waitFor();
@@ -92,10 +94,29 @@ try {
   check((await page.locator('.section-title').allTextContents()).some((text) => text.includes('接下来')), '安排页按接下来分组，不把未来事项硬塞进今天');
   await page.waitForTimeout(260);
   await shot('14-mobile-agenda.png');
-  await page.locator('.timeline-main').first().click();
+
+  // Standalone /agenda page: week strip, date filtering, grouped sections, and card deep link.
+  await page.locator('.agenda-inline-link a').click();
+  await page.waitForURL('**/agenda');
+  await page.locator('.agenda-page').waitFor();
+  check((await page.locator('#agenda-page-title').textContent()).includes('接下来'), '独立安排页展示标题与时间概览');
+  check((await page.locator('.agenda-week .agenda-day').count()) === 7, '安排页显示未来七天的日期条');
+  check((await page.locator('.agenda-page .agenda-row-link').count()) >= 2, '独立安排页展示所有日程与期限');
+  check((await page.locator('.agenda-group-heading').count()) >= 1, '接下来事项按日期分组');
+  const dayWithItems = page.locator('.agenda-day').filter({ has: page.locator('.agenda-day-count:not(.is-empty)') }).first();
+  await dayWithItems.click();
+  await page.locator('.agenda-filter-row').waitFor();
+  check((await page.locator('.agenda-selected .timeline-row').count()) > 0, '点击日期后只显示当天安排');
+  check((await dayWithItems.getAttribute('aria-pressed')) === 'true', '选中的日期有明确状态');
+  await page.locator('.agenda-filter-row .agenda-clear').click();
+  await waitFor(async () => (await page.locator('.agenda-week .agenda-day.is-selected').count()) === 0, '查看全部后清除日期筛选');
+  await shot('14b-mobile-agenda-page.png');
+  await page.locator('.agenda-page .agenda-row-link').first().click();
   await page.locator('#detail-title').waitFor();
+  check(new URL(page.url()).searchParams.get('card') !== null, '从安排页打开卡片详情并保留卡片 ID 深链接');
   await page.keyboard.press('Escape');
-  await page.locator('.topbar button[aria-label="返回信息流"]').click();
+  await waitFor(async () => (await page.locator('.sheet').count()) === 0, 'Escape 关闭深链接卡片详情');
+  check(new URL(page.url()).searchParams.get('card') === null, '关闭详情后清理深链接参数');
   await page.locator('.card').first().waitFor();
 
   // Edit modal: add a task, save, then undo the save without closing the modal.
@@ -110,6 +131,38 @@ try {
   await waitFor(async () => !(await page.locator('.detail-read').textContent()).includes('手动添加的测试待办'), '在详情内撤销编辑会恢复编辑前状态');
   await page.keyboard.press('Escape');
   await waitFor(async () => (await page.locator('.sheet').count()) === 0, '撤销后关闭详情');
+
+  // Complete a dated task directly from the standalone agenda page, then undo.
+  const agendaTaskText = `安排页待办-${Date.now()}`;
+  const dateParts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(new Date()).filter((part) => part.type !== 'literal').map((part) => [part.type, part.value]));
+  const todayDate = `${dateParts.year}-${dateParts.month}-${dateParts.day}`;
+  await page.locator('.card').filter({ hasText: '周末想去看展' }).locator('.card-title-btn').first().click();
+  await page.locator('#detail-title').waitFor();
+  await page.getByRole('button', { name: '编辑', exact: true }).click();
+  await page.getByRole('button', { name: /添加待办/ }).click();
+  const newTaskItem = page.locator('.edit-item').filter({ has: page.locator('input[aria-label^="待办"]') }).last();
+  await newTaskItem.locator('input[aria-label^="待办"]').fill(agendaTaskText);
+  await newTaskItem.locator('input[type="date"]').fill(todayDate);
+  await page.getByRole('button', { name: '保存', exact: true }).click();
+  await waitFor(async () => (await page.locator('.detail-read').textContent()).includes(agendaTaskText), '可在编辑弹层给待办设置截止日期');
+  await page.keyboard.press('Escape');
+  await waitFor(async () => (await page.locator('.sheet').count()) === 0, '关闭已保存的详情');
+  await page.locator('.topbar a[aria-label="打开安排页面"]').click();
+  await page.waitForURL('**/agenda');
+  const agendaTaskButton = page.getByRole('button', { name: `完成待办：${agendaTaskText}` });
+  await agendaTaskButton.waitFor();
+  await agendaTaskButton.click();
+  await page.locator('.undo-bar').waitFor();
+  check((await page.locator('.undo-bar').textContent()).includes(`已完成：${agendaTaskText}`), '安排页可直接完成到期待办并显示撤销');
+  await waitFor(async () => (await agendaTaskButton.count()) === 0, '完成后待办从安排列表安静移除');
+  await page.locator('.undo-bar button').click();
+  await waitFor(async () => (await page.getByRole('button', { name: `完成待办：${agendaTaskText}` }).count()) > 0, '安排页撤销会恢复待办与日期');
+  await shot('14c-agenda-task-undo.png');
+  await page.locator('.topbar a[aria-label="返回信息流"]').click();
+  await page.waitForURL(`${baseURL}/`);
+  await page.locator('.card').first().waitFor();
 
   // Create a disposable note, trash it, permanently delete with inline confirm.
   const marker = `TEMP-PURGE-${Date.now()}`;
@@ -151,7 +204,7 @@ try {
 
   // API access: generate a token in the browser, use it without cookies, then revoke it.
   const health = await (await context.request.get(`${baseURL}/api/v1/health`)).json();
-  check(health.version === '0.2.1', '健康检查返回 External Brain v0.2.1');
+  check(health.version === '0.3.0', '健康检查返回 External Brain v0.3.0');
   await page.getByRole('button', { name: '更多' }).click();
   await page.getByRole('menuitem', { name: /API 访问/ }).click();
   await page.locator('.api-view').waitFor();

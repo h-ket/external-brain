@@ -65,7 +65,7 @@ describe('encrypted model settings', () => {
     const again = getDb();
     const table = again.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'ai_provider_settings'").get() as { name?: string } | undefined;
     expect(table?.name).toBe('ai_provider_settings');
-    expect((again.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as { value: string }).value).toBe('2');
+    expect((again.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as { value: string }).value).toBe('3');
   });
 
   it('round-trips AES-GCM secrets, uses a unique IV and binds context', () => {

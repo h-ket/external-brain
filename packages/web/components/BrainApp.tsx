@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import CardDetailModal from './CardDetail';
 import FeedCardItem from './FeedCardItem';
@@ -16,6 +17,7 @@ import {
   todayKey,
 } from '@external-brain/core/time';
 import type {
+  AgendaData,
   AgendaItem,
   CardDetail,
   DecisionOption,
@@ -57,14 +59,6 @@ interface FeedResponse {
   cards: FeedCard[];
   nextCursor: string | null;
   overview: OverviewStrip;
-}
-
-interface AgendaData {
-  today: { key: string; label: string };
-  timezone: string;
-  overdue: AgendaItem[];
-  todayItems: AgendaItem[];
-  upcoming: AgendaItem[];
 }
 
 interface SearchResponse {
@@ -172,6 +166,12 @@ export default function BrainApp() {
       window.removeEventListener('eb:unauthorized', onUnauthorized);
     };
   }, []);
+
+  useEffect(() => {
+    if (!authed) return;
+    const cardId = new URLSearchParams(window.location.search).get('card');
+    if (cardId) setDetailId(cardId);
+  }, [authed]);
 
   useEffect(() => {
     const tick = () => setNowKey(todayKey(timezone, new Date()));
@@ -450,6 +450,18 @@ export default function BrainApp() {
   function openDetail(id: string) {
     clearNotice();
     setDetailId(id);
+    const url = new URL(window.location.href);
+    url.searchParams.set('card', id);
+    window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+  }
+
+  function closeDetail() {
+    setDetailId(null);
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('card')) {
+      url.searchParams.delete('card');
+      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    }
   }
 
   async function handleCapture(event?: FormEvent) {
@@ -542,7 +554,7 @@ export default function BrainApp() {
 
   async function onDetailMutated(event?: { changeId?: string; label?: string; removed?: boolean }) {
     if (event?.changeId && event.label) offerUndo(event.changeId, event.label);
-    if (event?.removed) setDetailId(null);
+    if (event?.removed) closeDetail();
     await refreshCurrentView();
   }
 
@@ -603,7 +615,7 @@ export default function BrainApp() {
     setView('stream');
     setCards([]);
     setOverview(EMPTY_OVERVIEW);
-    setDetailId(null);
+    closeDetail();
     setUndo(null);
     setInput('');
     clearNotice();
@@ -678,6 +690,11 @@ export default function BrainApp() {
           </div>
         </div>
         <div className="topbar-actions">
+          {(view === 'stream' || view === 'pending') && (
+            <Link className="icon-btn" href="/agenda" aria-label="打开安排页面" title="安排">
+              <CalendarIcon />
+            </Link>
+          )}
           {view !== 'search' && view !== 'trash' && view !== 'api' && view !== 'models' && (
             <button className="icon-btn" type="button" onClick={openSearchFromHeader} aria-label="搜索">
               <SearchIcon />
@@ -862,6 +879,12 @@ export default function BrainApp() {
             <div className="view-head">
               <p className="view-kicker">{agenda ? formatFullDate(agenda.today.key) : '明确的时间与期限'}</p>
               <p className="view-sub">只显示有具体时间的日程和有期限的待办。没有日期的待办留在信息流里，不会硬塞进今天。</p>
+            </div>
+            <div className="agenda-inline-link">
+              <Link className="btn btn-small" href="/agenda">
+                打开完整安排页
+                <ChevronRightIcon width={15} height={15} />
+              </Link>
             </div>
             {viewError && (
               <div className="inline-error" role="alert">{viewError}<button type="button" className="inline-retry" onClick={() => void loadAgenda()}>重试</button></div>
@@ -1103,7 +1126,7 @@ export default function BrainApp() {
           timezone={timezone}
           nowKey={nowKey}
           refreshSignal={detailRefreshKey}
-          onClose={() => setDetailId(null)}
+            onClose={closeDetail}
           onTagClick={openTagSearch}
           onNotice={showNotice}
           onMutated={onDetailMutated}

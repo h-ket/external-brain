@@ -1,10 +1,10 @@
-# 外置大脑（External Brain）— Core / CLI / Web（v0.2.1）
+# 外置大脑（External Brain）— Core / CLI / Web（v0.3.0）
 
 > 一个安静、可信的个人信息大脑：任何东西随手丢进去，AI 自动整理成卡片；需要时找得回、看得懂、能行动。
 
-本目录包含 v0.1 的产品定义、AI 契约、评测材料、可点击原型，以及已经运行到 **v0.2.1 的 Core / CLI / Web 三部分实现**。
+本目录包含 v0.1 的产品定义、AI 契约、评测材料、可点击原型，以及已经运行到 **v0.3.0 的 Core / CLI / Web 三部分实现**。
 
-## v0.2.1：Core / CLI / Web
+## v0.3.0：Core / CLI / Web
 
 ```text
 packages/core   @external-brain/core   唯一的状态/规则/存储/worker + Core HTTP API（默认 127.0.0.1:4100）
@@ -43,6 +43,21 @@ npm run open
 它会按需构建过期 Core、启动 Core 和 Web、等待就绪后打开浏览器；若 Web 在运行但 Core 不在，会单独补启动 Core。
 
 开发模式且未配置口令时，默认访问口令是 `external-brain`，登录页也会提示。**它只用于本机开发，正式使用前必须换掉。** 如果 3000 端口被其他程序占用，可设置 `EB_PORT` 换端口；Core 可用 `CORE_PORT` 调整，Web 通过 `CORE_URL` 连接它。
+
+### 安排页面（`/agenda`）
+
+登录后可从信息流顶部的日历按钮、原「安排」视图里的「打开完整安排页」，或直接访问 `http://localhost:3000/agenda` 进入独立安排页面：
+
+- 顶部显示今天与明确的时间概览；未来七天日期条标出每天事项数量，点击日期只查看当天，再点一次或点「查看全部」还原。
+- 已过期事项置顶，今天与接下来按日期分组；没有日期的待办仍留在信息流，不会硬塞进安排。
+- 到期待办可直接在安排页勾选完成，并在 10 秒内撤销；日程与待办点击后通过 `/?card=<id>` 深链接打开卡片详情，关闭时自动清理参数。
+- 页面每分钟与回到窗口时静默刷新；也支持刷新按钮和独立退出登录。
+
+### 日常与安全
+
+- `open-brain.cmd` / `npm run open` / `npm start` 启动 Core 前，如果已有本地数据库，会先自动生成**当日首份**完整性与外键校验备份（保留最近 7 份，放在 `BACKUP_DIR`，默认 `data/backups`）；设置 `EB_DISABLE_AUTO_BACKUP=1` 可关闭。
+- 登录与捕获限流持久化到 SQLite（schema v3），Core 重启不会清空尝试次数；CSRF 校验要求浏览器写请求带有效 Origin 或 `Sec-Fetch-Site: same-origin`。
+- Core 与 Web 均发送基础安全头并启用 CSP；Caddy HTTPS 示例额外发送 HSTS、隐藏 Server 头。模型 Key 与额外请求头值只保存在服务端加密存储，不回显、不入导出。
 
 ### CLI 用法
 
@@ -93,7 +108,7 @@ docker compose --profile https up -d --build  # 额外启动 Caddy，自动 HTTP
 
 **备份与恢复**：先停止 Core / Web，再执行 `npm run db:restore -- --file data/backups/brain-YYYYMMDD-HHMMSS.db --yes`。脚本会校验备份命名、完整性与必需表，拒绝在 Core 运行时覆盖；已有数据库自动保存到 `data/backups/restore-rollbacks/` 后再替换，并清理旧的 WAL/SHM。JSON 导出用于可读迁移：停止 Core 后运行 `npm run db:import -- --file <export.json> --db <空数据库路径> --yes`，只导入原文、版本、用户覆盖、待办/日程、待决定、运行记录与变更记录；Token、模型 Key/设置和 jobs 有意不随导出迁移，需要重新配置。完整部署和恢复步骤见 [docs/08-https-deployment.md](docs/08-https-deployment.md)。
 
-`npm run test:e2e:smoke` / `npm run test:e2e:extra` 运行真实浏览器脚本（调用本机 Edge + Playwright，需先启动服务；smoke 用空库）。默认连接 `http://127.0.0.1:3000`，可用 `E2E_BASE_URL` 覆盖。smoke 覆盖登录、捕获、证据高亮、勾选与撤销、待决定、编辑锁定与重新整理、搜索、回收站、导出、未登录拒绝与 360px/390px/1440px 视口；extra 追加验证安排页、编辑弹层新增待办与撤销、永久删除二次确认、退出登录与 PWA 清单。测试截图在 `test-results/e2e/`。生产上线前请在 HTTPS 后实测登录、捕获、备份恢复，并确认不要使用默认口令。
+`npm run test:e2e:smoke` / `npm run test:e2e:extra` 运行真实浏览器脚本（调用本机 Edge + Playwright，需先启动服务；smoke 用空库）。默认连接 `http://127.0.0.1:3000`，可用 `E2E_BASE_URL` 覆盖。smoke 覆盖登录、捕获、证据高亮、勾选与撤销、待决定、编辑锁定与重新整理、搜索、回收站、导出、未登录拒绝与 360px/390px/1440px 视口；extra 追加验证独立 `/agenda` 页面、日期筛选、按日期分组、卡片深链接、安排页完成待办与撤销、编辑弹层新增待办、永久删除二次确认、退出登录与 PWA 清单。测试截图在 `test-results/e2e/`。生产上线前请在 HTTPS 后实测登录、捕获、备份恢复，并确认不要使用默认口令。
 
 实现结构：Core（`packages/core/src/lib/` 与 `src/http/`）、CLI（`packages/cli/bin/brain.mjs`）、Web（`packages/web/app/`、`components/`、`app/api/v1/[...path]/route.ts`）。Core 里 SQLite/领域逻辑在 `src/lib/db.ts`、`store.ts`、`worker.ts`、`organizer.ts`、`model-settings.ts`、`tokens.ts`。设计边界与版本记录见 [04](docs/04-web-first-usable.md)、[05](docs/05-v0.1.1.md)、[06](docs/06-v0.1.2.md)、[07](docs/07-core-cli-web.md)、[08](docs/08-https-deployment.md)。
 
@@ -107,7 +122,7 @@ docker compose --profile https up -d --build  # 额外启动 Caddy，自动 HTTP
 | [docs/04-web-first-usable.md](docs/04-web-first-usable.md) | Web 第一个可使用版本：范围、交互、数据、实施顺序与验收 |
 | [docs/05-v0.1.1.md](docs/05-v0.1.1.md) | Web v0.1.1：个人 API Token、DeepSeek / OpenCode Go 与请求头约定 |
 | [docs/06-v0.1.2.md](docs/06-v0.1.2.md) | Web v0.1.2：网页模型设置、加密 Key、测试连接与配置优先级 |
-| [docs/07-core-cli-web.md](docs/07-core-cli-web.md) | v0.2.1：Core/CLI/Web 边界、运行拓扑、构建与 CLI 命令 |
+| [docs/07-core-cli-web.md](docs/07-core-cli-web.md) | v0.3.0：Core/CLI/Web 边界、运行拓扑、构建与 CLI 命令 |
 | [docs/08-https-deployment.md](docs/08-https-deployment.md) | Docker、Caddy HTTPS 反代、环境配置、备份与恢复演练 |
 | [packages/core/assets/prompts/organize.v0.md](packages/core/assets/prompts/organize.v0.md) | 可直接用于 DeepSeek 的整理提示词 v0 |
 | [packages/core/assets/spec/organize.schema.json](packages/core/assets/spec/organize.schema.json) | 机器可读的 AI 输出 JSON Schema（服务端校验与提示词注入用） |
@@ -139,7 +154,7 @@ docker compose --profile https up -d --build  # 额外启动 Caddy，自动 HTTP
 
 ## 当前状态
 
-- 阶段：v0.2.1 Core / CLI / Web 已实现；49 项单元测试、生产构建、独立 Core 直接调用、CLI 命令闭环以及真实 Edge 端到端通过。默认用本地规则整理器，可在网页“模型设置”或通过环境变量切到 DeepSeek / OpenCode Go。
+- 阶段：v0.3.0 Core / CLI / Web 已实现；50 项单元测试、生产构建、独立 Core 直接调用、CLI 命令闭环以及真实 Edge 端到端通过。默认用本地规则整理器，可在网页“模型设置”或通过环境变量切到 DeepSeek / OpenCode Go。
 - 40 条 seed 的真实 DeepSeek / OpenCode Go 评测尚未在此环境运行（没有 API Key）；不能把本地规则器的通过情况当作模型质量结论。
 - 原型仍保留为视觉/交互参考，记录 v0.1 产品讨论；真实界面以 `packages/web/app/`、`packages/web/components/` 为准。
 - 固定评测基准时间：`2026-12-18T10:00:00+08:00`（星期五，Asia/Shanghai）。
