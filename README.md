@@ -18,23 +18,29 @@ packages/web    @external-brain/web    Next.js GUI + 薄 /api/v1 代理（默认
 - 保留全部已有产品能力：单用户口令登录、信息流与编辑、版本/撤销、待决定、安排、搜索、回收站、JSON 导出、个人 API Token、网页模型设置、DeepSeek / OpenCode Go（含自动请求头）。
 - **一个数据库只能有一个 Core 运行时拥有写权限和 worker**；Web/CLI 不直接打开数据库。架构细节见 [docs/07-core-cli-web.md](docs/07-core-cli-web.md)。
 
-### 一行打开（本地开发）
+### 双击打开（Windows 推荐）
 
 需要 Node.js ≥ 22.5（使用内置 `node:sqlite`；本项目在 Node 26 上验证）。
 
-首次使用先安装依赖：
+直接双击项目根目录的 [open-brain.cmd](open-brain.cmd)。启动器会：
 
-```bash
-npm install
-```
+1. 检查 Node.js / npm 和最低版本；
+2. 首次运行（缺少依赖）时自动执行 `npm ci`；
+3. 按需构建过期 Core，启动或复用 Core + Web 两个进程；
+4. 等待代理健康检查就绪后自动打开 `http://localhost:3000`。
 
-之后在项目目录运行：
+运行日志会保留在打开的命令行窗口里；关闭该窗口即可停止本次启动的服务。服务已在运行时再次双击，只会打开浏览器，不会重复启动。需要手动控制终端时可运行 `open-brain.cmd --no-browser`（不自动开浏览器），或使用 `npm run dev`。
+
+### 手动 / 跨平台打开
+
+如果不用 `.cmd`，在项目目录执行：
 
 ```powershell
+npm install
 npm run open
 ```
 
-它会按需构建过期 Core、启动 Core 和 Web 两个进程、等待代理健康检查就绪后自动打开 `http://localhost:3000`。如果服务已经在运行，只会打开浏览器，不会重复启动；若 Web 在运行但 Core 不在，会单独补启动 Core。Windows 也可以直接双击项目根目录的 `open-brain.cmd`。需要手动控制终端时使用 `npm run dev`（不打开浏览器）。
+它会按需构建过期 Core、启动 Core 和 Web、等待就绪后打开浏览器；若 Web 在运行但 Core 不在，会单独补启动 Core。
 
 开发模式且未配置口令时，默认访问口令是 `external-brain`，登录页也会提示。**它只用于本机开发，正式使用前必须换掉。** 如果 3000 端口被其他程序占用，可设置 `EB_PORT` 换端口；Core 可用 `CORE_PORT` 调整，Web 通过 `CORE_URL` 连接它。
 

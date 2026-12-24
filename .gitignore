@@ -3,6 +3,7 @@ node_modules/
 packages/*/node_modules/
 .next/
 **/.next/
+next-env.d.ts
 packages/*/dist/
 out/
 coverage/

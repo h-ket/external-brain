@@ -69,6 +69,8 @@ Core 源码：
 
 ## 3. 打开与构建
 
+Windows 日常本地打开：直接双击项目根的 `open-brain.cmd`。它会检查 Node.js/npm、缺少依赖时自动 `npm ci`，其余按需构建 Core/启动并打开浏览器的行为与 `npm run open` 一致；加 `--no-browser` 则只启动、不打开浏览器。
+
 ```powershell
 # 首次
 npm install
